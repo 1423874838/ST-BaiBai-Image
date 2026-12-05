@@ -177,40 +177,32 @@ function main() {
     "14. 色彩与光影(全彩)"
   );
 
-  // 8. K$ (standard/fast comic spec assembly) — 全变量动态捕获
+  // 8 & 9. K$ (standard/fast comic spec assembly) — 锚定末尾 comicExtraRules 区块，不受函数参数个数或顶部拼接方式变化影响
   code = replaceOnce(
     code,
-    /if\((?<rd>[\w$]+)\((?<n>[\w$]+),(?<i>[\w$]+)\)\)\{let (?<r>[\w$]+)=(?<tx>[\w$]+)\+(?<ex>[\w$]+)\(\k<i>\.nai\)\+`\n\n`\+(?<jg>[\w$]+);/,
+    /const (?<l>[\w$]+)=\((?<i>[\w$]+)\.nai\.comicExtraRules\?\?""\)\.trim\(\);return \k<l>&&\((?<r>[\w$]+)\+=`\n\n━━━ 六、附加规则\(优先级最高\) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量和纯视觉叙事要求。\n\$\{\k<l>\}`\),\k<r>\}/,
     (...args) => {
-      const { rd, n, i, r, tx, ex, jg } = args.at(-1);
+      const { l, i, r } = args.at(-1);
       return (
-        `if(${rd}(${n},${i})){let ${r}=${tx}+${ex}(${i}.nai)+\`\\n\\n\`+${jg};` +
         `if(${i}.nai.comicDialogue!==!1){` +
         `${r}=${r}.replace("只用画面讲故事。对白情绪用动作与表情表达，省略文字、气泡、旁白和拟音。",${JSON.stringify(DIALOGUE_CONTRACT)})` +
-        `.replace("禁止换行、禁止 <image> 包装、禁止 @page/@panel/@character 等任何标记。","禁止 <image> 包装、禁止 @page/@panel/@character 等旧标记；仅含旁白/拟音/画外对白时在最末尾换行写 \\\\nText: 原文。")` +
-        `+\`\\n\\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)};` +
-        `}`
+        `.replace("禁止换行、禁止 <image> 包装、禁止 @page/@panel/@character 等任何标记。","禁止 <image> 包装、禁止 @page/@panel/@character 等旧标记；仅含旁白/拟音/画外对白时在最末尾换行写 \\nText: 原文。")` +
+        `+\`\n\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)};` +
+        `}` +
+        `const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
       );
     },
-    "K$ dynamic dialogue injection",
+    "K$ dynamic dialogue injection & extra rules wording",
     "━━━ 六、附加规则"
   );
 
-  // 9. K$ extra rules line
+  // 10. Y$ (V2 & streaming thinking checklist) — 兼容任意参数个数与变量名
   code = replaceOnce(
     code,
-    /以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量和纯视觉叙事要求。/,
-    "以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。",
-    "K$ extra rules wording"
-  );
-
-  // 10. Y$ (V2 & streaming thinking checklist) — 全变量动态捕获
-  code = replaceOnce(
-    code,
-    /function (?<yfn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+),(?<n>[\w$]+),(?<i>[\w$]+),(?<s>[\w$]+)\)\{if\(\k<i>\.backend==="nai"\)\{if\((?<rd>[\w$]+)\(\k<n>,\k<i>\)\)return \k<s>==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
+    /function (?<yfn>[\w$]+)\((?<params>[^)]*)\)\{if\((?<i>[\w$]+)\.backend==="nai"\)\{if\((?<rd>[\w$]+)\((?<rdArgs>[^)]+)\)\)return (?<s>[\w$]+)==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
     (...args) => {
-      const { yfn, e, t, n, i, s, rd, jfn, nx } = args.at(-1);
-      return `function ${yfn}(${e},${t},${n},${i},${s}){if(${i}.backend==="nai"){if(${rd}(${n},${i})){const _c=${s}==="fixed-markers"?${jfn}:${nx};return ${i}.nai.comicDialogue!==!1?_c+\`\\n\\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c}`;
+      const { yfn, params, i, rd, rdArgs, s, jfn, nx } = args.at(-1);
+      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};return ${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c}`;
     },
     "Y$ dynamic dialogue thinking checklist",
     '==="fixed-markers"?'
