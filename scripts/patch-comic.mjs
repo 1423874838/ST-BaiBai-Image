@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ST-BaiBai-Image 漫画模式自动补丁脚本（抗压缩变量名变化）
+ * ST-BaiBai-Image 漫画模式自动补丁脚本（抗压缩变量名变化 + 兼容 CRLF/LF）
  * 功能：
  * 1. 新增「漫画对白气泡」开关（comicDialogue，默认开启）：
  *    - 开启时按《漫画世界书770》规范生成简体中文对白气泡/心声/旁白/拟音与段末 Text:，
@@ -50,11 +50,17 @@ const MONO_COLOR_RULE =
 const MONO_SIMPLE_COLOR_RULE =
   "【色彩(黑白漫画脱色)】当前为黑白漫画模式：Base 必须写 monochrome, greyscale, screentone, manga（禁止 full color）；Base、人物与衣着中禁止出现具体色相词，统一改写为 dark/light/white/black/grey 等灰阶明暗词，只写光源方向、网点纸与明暗对比，不写环境色。";
 
-function replaceOnce(code, regex, replacer, label) {
+function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
   const flags = regex.flags.includes("g") ? regex.flags : regex.flags + "g";
   const re = new RegExp(regex.source, flags);
   const matches = [...code.matchAll(re)];
   if (matches.length !== 1) {
+    if (diagKeyword) {
+      const idx = code.indexOf(diagKeyword);
+      if (idx >= 0) {
+        console.error(`[patch-comic] Diagnostic snippet around "${diagKeyword}":\n`, code.slice(Math.max(0, idx - 80), idx + 320));
+      }
+    }
     throw new Error(`[patch-comic] Anchor "${label}" expected 1 match, found ${matches.length}`);
   }
   const next = code.replace(regex, replacer);
@@ -69,7 +75,8 @@ function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
   }
-  let code = fs.readFileSync(JS_PATH, "utf8");
+  // 统一将 CRLF 转为 LF，避免 Git 检出或跨平台换行符差异导致多行正则失配
+  let code = fs.readFileSync(JS_PATH, "utf8").replace(/\r\n/g, "\n");
 
   // 1. Aw(e): normalize ", Text:" -> "\nText:" so wardrobe/outfit insertions stay before \nText:
   code = replaceOnce(
@@ -77,12 +84,11 @@ function main() {
     /function (?<fn>[\w$]+)\(e\)\{const t=e\.search\(\/\\nText:\/i\),n=t<0\?e:e\.slice\(0,t\),i=t<0\?"":e\.slice\(t\);return (?<zn>[\w$]+)\(n\)\.filter\(s=>!\/\^character name\\s\*\\\(\(\?:copyright\|work\) name\\\)\$\/i\.test\(s\)\)\.join\(", "\)\+i\}/,
     (_, fn, zn) =>
       `function ${fn}(e){const r=e.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),t=r.search(/\\nText:/i),n=t<0?r:r.slice(0,t),i=t<0?"":r.slice(t);return ${zn}(n).filter(s=>!/^character name\\s*\\((?:copyright|work) name\\)$/i.test(s)).join(", ")+i}`,
-    "Aw normalize Text:"
+    "Aw normalize Text:",
+    "character name"
   );
 
-  // 2. Quality tags (Oc) & Default negative prompt (Z1):
-  //    - When comicDialogue !== false: strip "no text" from quality tags and "text"/"speech bubble"/"thought bubble" from default negative
-  //    - When comicColorMode === "monochrome": append "color, colorful, vibrant colors" to negative prompt
+  // 2. Quality tags (Oc) & Default negative prompt (Z1)
   code = replaceOnce(
     code,
     /function (?<oc>[\w$]+)\(e\)\{return (?<gu>[\w$]+)\(e\)\?\.quality\.trim\(\)\|\|e\.qualityTags\.trim\(\)\|\|(?<pc>[\w$]+)\(e\.model\)\}function (?<z1>[\w$]+)\(e\)\{const n=\k<gu>\(e\)\?\.negative\.trim\(\)\|\|e\.undesiredContent\.trim\(\);if\(n\)return n;const i=(?<no>[\w$]+)\(e\.model\);if\(!e\.comicMode\|\|!(?<sn>[\w$]+)\(e\.model\)\|\|(?<lo>[\w$]+)\(e\.model\)\)return i;const s=new Set\(\["multiple views","multiple scenes","comic","screentone","halftone","dithering"\]\);return i\.split\(","\)\.map\(o=>o\.trim\(\)\)\.filter\(o=>!s\.has\(o\.toLowerCase\(\)\)\)\.join\(", "\)\}/,
@@ -93,23 +99,32 @@ function main() {
         `function ${z1}(e){const m=e.comicMode&&${sn}(e.model)&&e.comicColorMode==="monochrome",c=r=>m?[r,"color, colorful, vibrant colors"].filter(Boolean).join(", "):r,n=${gu}(e)?.negative.trim()||e.undesiredContent.trim();if(n)return c(n);const i=${no}(e.model);if(!e.comicMode||!${sn}(e.model)||${lo}(e.model))return i;const s=new Set(["multiple views","multiple scenes","comic","screentone","halftone","dithering",...e.comicDialogue!==!1?["text","speech bubble","thought bubble"]:[]]);return c(i.split(",").map(o=>o.trim()).filter(o=>!s.has(o.toLowerCase())).join(", "))}`
       );
     },
-    "Quality & Negative comic dialogue + monochrome support"
+    "Quality & Negative comic dialogue + monochrome support",
+    '"multiple views","multiple scenes"'
   );
 
-  // 3. Base prompt builder (Lc) & Character caption builder (tk):
-  //    - Respect comicDialogue !== false (preserve Text: at end after Oc(e), preserve bubble tags)
-  //    - Respect comicColorMode === "monochrome" (strip full color, ensure monochrome, greyscale, screentone)
+  // 3a. Base prompt builder (Lc) — 独立匹配，不再与 tk 强绑定
   code = replaceOnce(
     code,
-    /function (?<lc>[\w$]+)\(e,t,n=""\)\{if\(e\.comicMode&&(?<sn>[\w$]+)\(e\.model\)\)\{const a=(?<ia>[\w$]+)\(t\),r=\/\^\\s\*\(\?:<image>\\s\*\)\?@\(\?:page\|position\)\\b\/i\.test\(t\),l=a\?(?<qh>[\w$]+)\(a\):t\.trim\(\)\.replace\(\/\^<image>\\s\*\/i,""\)\.replace\(\/\\s\*<\\\/image>\$\/i,""\);if\(r&&!a\)return (?<sm>[\w$]+)\(l\);const u=(?<nc>[\w$]+)\(l\)\.replace\(\/\\s\*\\n\+\\s\*\/g,", "\);return\[(?<xf>[\w$]+)\(e\),u,(?<oc>[\w$]+)\(e\)\]\.filter\(Boolean\)\.join\(", "\)\}const i=\k<xf>\(e\),s=\k<oc>\(e\),o=\[i,t\.trim\(\),s\]\.filter\(Boolean\)\.join\(", "\);return (?<yr>[\w$]+)\(e\.model\)&&n\.trim\(\)\?`\$\{o\}\. \$\{n\.trim\(\)\}`:o\}function (?<tk>[\w$]+)\(e\)\{const t=e\.tag\.replace\(\/\\r\\n\?\/g,`\n`\)\.replace\(\/,\\s\*Text:\/g,`\nText:`\),n=t\.indexOf\(`\nText:`\),/,
+    /function (?<lc>[\w$]+)\(e,t,n=""\)\{if\(e\.comicMode&&(?<sn>[\w$]+)\(e\.model\)\)\{const a=(?<ia>[\w$]+)\(t\),r=\/\^\\s\*\(\?:<image>\\s\*\)\?@\(\?:page\|position\)\\b\/i\.test\(t\),l=a\?(?<qh>[\w$]+)\(a\):t\.trim\(\)\.replace\(\/\^<image>\\s\*\/i,""\)\.replace\(\/\\s\*<\\\/image>\$\/i,""\);if\(r&&!a\)return (?<sm>[\w$]+)\(l\);const u=(?<nc>[\w$]+)\(l\)\.replace\(\/\\s\*\\n\+\\s\*\/g,", "\);return\[(?<xf>[\w$]+)\(e\),u,(?<oc>[\w$]+)\(e\)\]\.filter\(Boolean\)\.join\(", "\)\}const i=\k<xf>\(e\),s=\k<oc>\(e\),o=\[i,t\.trim\(\),s\]\.filter\(Boolean\)\.join\(", "\);return (?<yr>[\w$]+)\(e\.model\)&&n\.trim\(\)\?`\$\{o\}\. \$\{n\.trim\(\)\}`:o\}/,
     (...args) => {
-      const { lc, sn, ia, qh, sm, nc, xf, oc, yr, tk } = args.at(-1);
-      return (
-        `function ${lc}(e,t,n=""){if(e.comicMode&&${sn}(e.model)){const a=${ia}(t),r=/^\\s*(?:<image>\\s*)?@(?:page|position)\\b/i.test(t),l=a?${qh}(a):t.trim().replace(/^<image>\\s*/i,"").replace(/\\s*<\\/image>$/i,""),d=e.comicDialogue!==!1,m=e.comicColorMode==="monochrome",f=v=>m?["monochrome, greyscale, screentone",v.replace(/(?:^|,\\s*)full\\s+color(?=\\s*(?:,|$))/gi,"").replace(/^,\\s*|\\s*,$/g,"")].filter(Boolean).join(", "):v;if(r&&!a)return d?f(l):${sm}(l);if(d){const k=l.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),x=k.search(/(?:^|\\n)Text:/i),b=x>=0?k.slice(0,x).trim():k.trim(),y=x>=0?k.slice(x).replace(/^\\n+/,""):"",u=f(b.replace(/\\s*\\n+\\s*/g,", ")),v=[${xf}(e),u,${oc}(e)].filter(Boolean).join(", ");return y?\`\${v}\\n\${y}\`:v}const u=f(${nc}(l).replace(/\\s*\\n+\\s*/g,", "));return[${xf}(e),u,${oc}(e)].filter(Boolean).join(", ")}const i=${xf}(e),s=${oc}(e),o=[i,t.trim(),s].filter(Boolean).join(", ");return ${yr}(e.model)&&n.trim()?\`\${o}. \${n.trim()}\`:o}` +
-        `function ${tk}(e){const t=e.tag.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),n=t.search(/(?:^|\\n)Text:/i),`
-      );
+      const { lc, sn, ia, qh, sm, nc, xf, oc, yr } = args.at(-1);
+      return `function ${lc}(e,t,n=""){if(e.comicMode&&${sn}(e.model)){const a=${ia}(t),r=/^\\s*(?:<image>\\s*)?@(?:page|position)\\b/i.test(t),l=a?${qh}(a):t.trim().replace(/^<image>\\s*/i,"").replace(/\\s*<\\/image>$/i,""),d=e.comicDialogue!==!1,m=e.comicColorMode==="monochrome",f=v=>m?["monochrome, greyscale, screentone",v.replace(/(?:^|,\\s*)full\\s+color(?=\\s*(?:,|$))/gi,"").replace(/^,\\s*|\\s*,$/g,"")].filter(Boolean).join(", "):v;if(r&&!a)return d?f(l):${sm}(l);if(d){const k=l.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),x=k.search(/(?:^|\\n)Text:/i),b=x>=0?k.slice(0,x).trim():k.trim(),y=x>=0?k.slice(x).replace(/^\\n+/,""):"",u=f(b.replace(/\\s*\\n+\\s*/g,", ")),v=[${xf}(e),u,${oc}(e)].filter(Boolean).join(", ");return y?\`\${v}\\n\${y}\`:v}const u=f(${nc}(l).replace(/\\s*\\n+\\s*/g,", "));return[${xf}(e),u,${oc}(e)].filter(Boolean).join(", ")}const i=${xf}(e),s=${oc}(e),o=[i,t.trim(),s].filter(Boolean).join(", ");return ${yr}(e.model)&&n.trim()?\`\${o}. \${n.trim()}\`:o}`;
     },
-    "Lc & tk comic dialogue + monochrome base/char prompt"
+    "Lc comic dialogue + monochrome base prompt",
+    'if(e.comicMode&&'
+  );
+
+  // 3b. Character caption builder (tk) — 独立匹配
+  code = replaceOnce(
+    code,
+    /function (?<tk>[\w$]+)\(e\)\{const t=e\.tag\.replace\(\/\\r\\n\?\/g,`\n`\)\.replace\(\/,\\s\*Text:\/g,`\nText:`\),n=t\.indexOf\(`\nText:`\),/,
+    (...args) => {
+      const { tk } = args.at(-1);
+      return `function ${tk}(e){const t=e.tag.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),n=t.search(/(?:^|\\n)Text:/i),`;
+    },
+    "tk character caption Text: normalization",
+    "e.tag.replace("
   );
 
   // 4. E1 char_caption builder: only strip character Text:/bubbles when comicDialogue === false
@@ -120,7 +135,8 @@ function main() {
       const { tk, h, b, nc } = args.at(-1);
       return `char_caption:${tk}(${h}&&e.comicDialogue===!1?{...${b},tag:${nc}(${b}.tag),nl:${nc}(${b}.nl)}:${b})`;
     },
-    "E1 char_caption conditional strip"
+    "E1 char_caption conditional strip",
+    "char_caption:"
   );
 
   // 5. Render profile helper (wg/Kb): set text dynamically based on comicDialogue !== false
@@ -131,22 +147,25 @@ function main() {
       const { wg } = args.at(-1);
       return `function ${wg}(e,t="nai"){const n=t==="nai"&&e.comicMode&&e.model.includes("nai-diffusion-5");return{mode:n?"comic-v2":"illustration",text:n&&e.comicDialogue!==!1}}`;
     },
-    "Render profile text flag"
+    "Render profile text flag",
+    '"comic-v2":"illustration",text:!1'
   );
 
-  // 6. Default NAI config + settings normalization/migration: add comicDialogue (!0) & comicColorMode ("color")
+  // 6. Default NAI config + settings normalization/migration
   code = replaceOnce(
     code,
     /comicPanelStyle:"eromanga",comicGutter:"bleed",comicAntiPossession:!1,/,
     'comicPanelStyle:"eromanga",comicGutter:"bleed",comicDialogue:!0,comicColorMode:"color",comicAntiPossession:!1,',
-    "Default NAI settings"
+    "Default NAI settings",
+    'comicPanelStyle:"eromanga"'
   );
 
   code = replaceOnce(
     code,
     /comicAntiPossession:typeof i\.comicAntiPossession=="boolean"\?i\.comicAntiPossession:t\.comicAntiPossession,/,
     'comicDialogue:typeof i.comicDialogue=="boolean"?i.comicDialogue:t.comicDialogue,comicColorMode:i.comicColorMode==="monochrome"?"monochrome":"color",comicAntiPossession:typeof i.comicAntiPossession=="boolean"?i.comicAntiPossession:t.comicAntiPossession,',
-    "Settings normalization/migration"
+    "Settings normalization/migration",
+    "comicAntiPossession:typeof"
   );
 
   // 7. ex(e) (Section 5 comic style/gutter/color rules): switch rule 14 between full color and monochrome
@@ -155,7 +174,8 @@ function main() {
     /i\.push\("14\. 色彩与光影\(全彩\):页面用 full color;人物保持本镜头已确认的发色、瞳色与服装色，包含正文明确的临时变化。"\),/,
     () =>
       `i.push(e.comicColorMode==="monochrome"?${JSON.stringify(MONO_COLOR_RULE)}:"14. 色彩与光影(全彩):页面用 full color;人物保持本镜头已确认的发色、瞳色与服装色，包含正文明确的临时变化。"),`,
-    "ex(e) dynamic color/monochrome rule 14"
+    "ex(e) dynamic color/monochrome rule 14",
+    "14. 色彩与光影(全彩)"
   );
 
   // 8. K$ (standard/fast comic spec assembly): inject dialogue rules dynamically when comicDialogue !== false
@@ -173,10 +193,11 @@ function main() {
         `}`
       );
     },
-    "K$ dynamic dialogue injection"
+    "K$ dynamic dialogue injection",
+    "━━━ 六、附加规则"
   );
 
-  // 9. K$ extra rules line: avoid conflicting "纯视觉叙事要求" when dialogue is ON
+  // 9. K$ extra rules line
   code = replaceOnce(
     code,
     /以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量和纯视觉叙事要求。/,
@@ -184,7 +205,7 @@ function main() {
     "K$ extra rules wording"
   );
 
-  // 10. Y$ (V2 & streaming thinking checklist): append dialogue/bubble planning & self-check when comicDialogue !== false
+  // 10. Y$ (V2 & streaming thinking checklist)
   code = replaceOnce(
     code,
     /function (?<yfn>[\w$]+)\(e,t,n,i,s\)\{if\(i\.backend==="nai"\)\{if\((?<rd>[\w$]+)\(n,i\)\)return s==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
@@ -192,11 +213,11 @@ function main() {
       const { yfn, rd, jfn, nx } = args.at(-1);
       return `function ${yfn}(e,t,n,i,s){if(i.backend==="nai"){if(${rd}(n,i)){const c=s==="fixed-markers"?${jfn}:${nx};return i.nai.comicDialogue!==!1?c+\`\\n\\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:c}`;
     },
-    "Y$ dynamic dialogue thinking checklist"
+    "Y$ dynamic dialogue thinking checklist",
+    'return s==="fixed-markers"?'
   );
 
-  // 11. q$ (simple mode) & H$ (simple mode skeleton example):
-  //     - Support comicDialogue !== false and comicColorMode === "monochrome"
+  // 11. q$ (simple mode) & H$ (simple mode skeleton example)
   code = replaceOnce(
     code,
     /,(?<jg>[\w$]+),f,(`【角色与状态】[\s\S]*?`),"【色彩】full color，保留本镜头已确认的发色、瞳色与服装主色，包含正文明确的临时变化。"\];return t\.comicExtraRules\?\.trim\(\)&&h\.push\(`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应和纯视觉叙事要求。/,
@@ -209,18 +230,19 @@ function main() {
         `return t.comicExtraRules?.trim()&&h.push(\`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应与当前对白设置。`
       );
     },
-    "q$ simple mode dynamic dialogue + monochrome"
+    "q$ simple mode dynamic dialogue + monochrome",
+    "【色彩】full color"
   );
 
   code = replaceOnce(
     code,
     /o=r=>`girl, long black hair, blue eyes, \$\{s\[r\]\.action\}, \$\{s\[r\]\.shot\}`,a=`SFW, 1girl, comic, \$\{i\} panels, \$\{s\.map\(r=>`\$\{r\.layout\} \$\{r\.shot\}, \$\{r\.action\}`\)\.join\(", "\)\}, full color, afternoon light, high complexity`;/,
     'o=r=>`${e.comicColorMode==="monochrome"?"girl, long dark hair, dark eyes":"girl, long black hair, blue eyes"}, ${s[r].action}, ${s[r].shot}${e.comicDialogue!==!1&&r===0?", speech bubble, 縦書き, The speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。":""}`,a=`SFW, 1girl, comic, ${i} panels, ${s.map(r=>`${r.layout} ${r.shot}, ${r.action}`).join(", ")}, ${e.comicColorMode==="monochrome"?"monochrome, greyscale, screentone, high contrast":"full color, afternoon light"}, high complexity${e.comicDialogue!==!1?", text, chinese text":""}`;',
-    "H$ simple mode dynamic example"
+    "H$ simple mode dynamic example",
+    "afternoon light, high complexity"
   );
 
   // 12. Vue UI: inject「漫画对白气泡」switch &「漫画色彩模式」select right before「减弱同人角色带入的原作画风」
-  //     Dynamically captures all minified Vue runtime helper names!
   code = replaceOnce(
     code,
     /(?<m>[\w$]+)\.value\?\((?<w>[\w$]+)\(\),(?<s>[\w$]+)\("div",(?<d4>[\w$]+),\[(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<c>[\w$]+)\("span",\{class:"bbi-field-label"\},"留白方案",-1\)\),(?<n>[\w$]+)\((?<pt>[\w$]+),\{modelValue:(?<ot>[\w$]+)\.value,"onUpdate:modelValue":\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<W>[\w$]+)=>\k<ot>\.value=\k<W>\),options:(?<j>[\w$]+)\((?<oe>[\w$]+)\),"aria-label":"留白方案"\},null,8,\["modelValue","options"\]\)\]\)\):(?<K>[\w$]+)\("",!0\),\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<x4>[\w$]+)," 留白决定画格之间和页面边缘如何分隔。"\+(?<R>[\w$]+)\((?<at>[\w$]+)\.value\.description\),1\)\):\k<K>\("",!0\),(?=\k<m>\.value&&(?<qe>[\w$]+)\.value!=="simple"\?\(\k<w>\(\),\k<s>\("label",[\w$]+,\[\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=\k<c>\("span",\{class:"bbi-field-label"\},"减弱同人角色带入的原作画风",-1\)\),(?<we>[\w$]+)\(\k<c>\("input",\{"onUpdate:modelValue":\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=\k<W>=>\k<j>\((?<g>[\w$]+)\)\.nai\.comicAntiPossession=\k<W>\),type:"checkbox",class:"bbi-checkbox"\},null,512\),\[\[(?<ut>[\w$]+),\k<j>\(\k<g>\)\.nai\.comicAntiPossession\]\]\)\]\)\))/,
@@ -234,10 +256,11 @@ function main() {
         `${m}.value?(${w}(),${s}("p",{key:"bbi-comic-color-hint",class:"bbi-field-hint"},${j}(${g}).nai.comicColorMode==="monochrome"?"黑白漫画模式：按灰阶网点脱色规则生成提示词，生图时自动附加 monochrome/screentone 并排除彩色词。":"全彩漫画模式：保持角色固有发色、瞳色与服装色彩及连续场景环境光。",1)):${K}("",!0),`;
       return `${match}${dialogueUi}${colorUi}`;
     },
-    "Vue UI comicDialogue switch & comicColorMode select"
+    "Vue UI comicDialogue switch & comicColorMode select",
+    "减弱同人角色带入的原作画风"
   );
 
-  // 13. Update comicMode UI hint text (optional soft replacement if upstream wording changed)
+  // 13. Update comicMode UI hint text (optional soft replacement)
   code = code.replace(
     "插件分开传入页面布局和各格人物，用动作与表情表现剧情，画面不加对白。",
     "插件分开传入页面布局和各格人物，支持切换中文对白气泡及全彩/黑白漫画模式。"
