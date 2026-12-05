@@ -3,16 +3,15 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.38-comic",
+  "js": "dist/index.js?ver=0.4.41-comic",
   "author": "柏柏",
-  "version": "0.4.38-comic",
+  "version": "0.4.41-comic",
   "homePage": "https://github.com/1423874838/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
     "自动补丁：新增「漫画对白气泡」开关（简体中文气泡与 Text: 支持）及「漫画色彩模式」（全彩/黑白网点脱色）选项。",
-    "修复漫画里先换装、后配图时仍画出旧衣、当前造型也没更新的问题。",
-    "改善中景人物漏衣的问题。补回档案中的可见衣物，并保留特写、遮挡和穿脱状态。",
-    "精简漫画提示词里重复的景别和动作描述，明确多人互动时谁面对谁、谁背对谁。"
+    "修复极速模式把已有穿搭误当成已有固定外貌的问题。角色只有穿搭时，自动建档会继续读取匹配的世界书外貌条目。",
+    "自动建档和手动读取统一保留设定里明确写出的肤色、胸型和身材细节。"
   ]
 }
