@@ -40,6 +40,16 @@ const MONO_COLOR_RULE =
 const MONO_SIMPLE_COLOR_RULE =
   "【色彩(黑白漫画脱色)】当前为黑白漫画模式：Base 必须写 monochrome, greyscale, screentone, manga（禁止 full color）；Base、人物与衣着中禁止出现具体色相词，统一改写为 dark/light/white/black/grey 等灰阶明暗词，只写光源方向、网点纸与明暗对比，不写环境色。";
 
+const DEFAULT_CUSTOM_PANEL_STYLES = [
+  {
+    id: "custom_romcom_daily",
+    label: "日式日常恋爱（自定义）",
+    description:
+      "贴近日常恋爱喜剧与纯爱漫的舒缓节奏：以人物视线交换、微表情拉近与心动停顿为核心，偶用柔光与微出框烘托氛围。",
+    rule: "日式日常恋爱分镜:以规整舒缓的横读格与竖长互动格为主,节奏遵循「日常互动铺垫 → 微妙情绪触动 → 视线/表情特写拉近 → 心动余韵停顿」;重点捕捉眼神躲闪、微红脸颊、指尖轻触与距离拉近等细腻表演(close-up, looking at another, blush)。常规对话保持清晰稳定的画格边界与舒适留白,避免生硬大斜切;情绪升温或心动瞬间可放大为一处纵长主格或横向特写格,允许轻度柔光、光斑或人物肩发微出框(soft lighting, bokeh, outside border),背景在心动特写时适度简化或虚化以聚焦双人氛围。画格大小与位置写成英文完整句,例如 A tall vertical panel on the right highlights the two characters standing close together. A narrow horizontal close-up panel focuses on her blushing face and averted gaze."
+  }
+];
+
 function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
   const flags = regex.flags.includes("g") ? regex.flags : regex.flags + "g";
   const re = new RegExp(regex.source, flags);
@@ -62,6 +72,133 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
   }
   console.log(`OK [${label}]`);
   return next;
+}
+
+
+export function applyCustomPanelStylesPatch(code) {
+  // C1. Panel style lookup helper (Jl) + __bbiDefaultCustomPanelStyles + __bbiNormCustomPanelStyles
+  let jlName = "";
+  code = replaceOnce(
+    code,
+    /function (?<jl>[\w$]+)\((?<e>[\w$]+)\)\{return (?<ga>[\w$]+)\.find\((?<t>[\w$]+)=>\k<t>\.id===\k<e>\)\?\?\k<ga>\[0\]\}(?=function [\w$]+\([\w$]+\)\{return [\w$]+\.find\()/,
+    (...args) => {
+      const { jl, e, ga, t } = args.at(-1);
+      jlName = jl;
+      return (
+        `const __bbiDefaultCustomPanelStyles=${JSON.stringify(DEFAULT_CUSTOM_PANEL_STYLES)};` +
+        `function __bbiNormCustomPanelStyles(_l){` +
+        `if(_l===void 0)return __bbiDefaultCustomPanelStyles.map(_x=>({..._x}));` +
+        `if(!Array.isArray(_l))return[];` +
+        `const _s=new Set(${ga}.map(_x=>_x.id)),_o=[];` +
+        `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
+        `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
+        `if(!_id||!_lb||!_rl||_s.has(_id))continue;_s.add(_id),_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_rl})}` +
+        `return _o}` +
+        `function ${jl}(${e},_c){return ${ga}.find(${t}=>${t}.id===${e})??(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}[0]}`
+      );
+    },
+    "Custom panel styles helper & lookup",
+    ".find("
+  );
+
+  // C2. Pass comicCustomPanelStyles at all Jl(obj.comicPanelStyle) call sites
+  const jlCallRe = new RegExp(`\\b${jlName.replace(/\$/g, "\\$")}\\(([\\w$]+)\\.comicPanelStyle\\)`, "g");
+  let callCount = 0;
+  code = code.replace(jlCallRe, (_, obj) => {
+    callCount += 1;
+    return `${jlName}(${obj}.comicPanelStyle,${obj}.comicCustomPanelStyles)`;
+  });
+  if (callCount < 2) {
+    throw new Error(`[patch-comic] Expected >=2 ${jlName}(obj.comicPanelStyle) call sites, found ${callCount}`);
+  }
+  console.log(`OK [Custom panel styles lookup call sites (${callCount})]`);
+
+  // C3. Ensure default NAI settings include comicCustomPanelStyles (when invoked standalone on already-patched dist)
+  if (!code.includes("comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0)")) {
+    code = replaceOnce(
+      code,
+      /comicPanelStyle:"eromanga",comicGutter:"bleed",/,
+      'comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0),comicPanelStyle:"eromanga",comicGutter:"bleed",',
+      "Custom panel styles default setting",
+      'comicPanelStyle:"eromanga"'
+    );
+  }
+
+  // C4. Config normalization/migration: persist comicCustomPanelStyles & accept custom IDs in comicPanelStyle
+  code = replaceOnce(
+    code,
+    /comicPanelStyle:(?<ga>[\w$]+)\.find\((?<c>[\w$]+)=>\k<c>\.id===(?<s>[\w$]+)\.comicPanelStyle\)\?\.id\?\?(?<t>[\w$]+)\.comicPanelStyle,/,
+    (...args) => {
+      const { ga, c, s, t } = args.at(-1);
+      return `comicCustomPanelStyles:__bbiNormCustomPanelStyles(${s}.comicCustomPanelStyles),comicPanelStyle:(${ga}.find(${c}=>${c}.id===${s}.comicPanelStyle)??__bbiNormCustomPanelStyles(${s}.comicCustomPanelStyles).find(${c}=>${c}.id===${s}.comicPanelStyle))?.id??${t}.comicPanelStyle,`;
+    },
+    "Custom panel styles config normalization",
+    "comicPanelStyle:"
+  );
+
+  // C5. NaiPanel setup: capture Vue ref() and wire dynamic options + CRUD state/handlers
+  const refMatch = code.match(
+    /__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>[\w$]+\.defaultBackend==="nai"\),[\w$]+=(?<refFn>[\w$]+)\(!1\)/
+  );
+  if (!refMatch?.groups?.refFn) {
+    throw new Error('[patch-comic] Failed to capture Vue ref() in NaiPanel setup');
+  }
+  const refFn = refMatch.groups.refFn;
+
+  code = replaceOnce(
+    code,
+    /(?<De>[\w$]+)=(?<Ga>[\w$]+)\.map\((?<h1>[\w$]+)=>\(\{value:\k<h1>\.id,label:\k<h1>\.label\}\)\),(?<Ue>[\w$]+)=(?<Ha>[\w$]+)\.map\((?<h2>[\w$]+)=>\(\{value:\k<h2>\.id,label:\k<h2>\.label\}\)\),(?<tt>[\w$]+)=(?<ne>[\w$]+)\(\{get:\(\)=>(?<k>[\w$]+)\.nai\.comicPanelStyle\?\?"eromanga",set:(?<h3>[\w$]+)=>\{\k<k>\.nai\.comicPanelStyle=\k<h3>\}\}\),(?<bt>[\w$]+)=\k<ne>\(\{get:\(\)=>\k<k>\.nai\.comicGutter\?\?"bleed",set:(?<h4>[\w$]+)=>\{\k<k>\.nai\.comicGutter=\k<h4>\}\}\),(?<xt>[\w$]+)=\k<ne>\(\(\)=>(?<jl>[\w$]+)\(\k<tt>\.value\)\)/,
+    (...args) => {
+      const { De, Ga, h1, Ue, Ha, h2, tt, ne, k, h3, bt, h4, xt, jl } = args.at(-1);
+      return (
+        `${De}=${ne}(()=>[...${Ga},...${k}.nai.comicCustomPanelStyles??[]].map(${h1}=>({value:${h1}.id,label:${h1}.label}))),` +
+        `${Ue}=${Ha}.map(${h2}=>({value:${h2}.id,label:${h2}.label})),` +
+        `${tt}=${ne}({get:()=>${k}.nai.comicPanelStyle??"eromanga",set:${h3}=>{${k}.nai.comicPanelStyle=${h3}}}),` +
+        `${bt}=${ne}({get:()=>${k}.nai.comicGutter??"bleed",set:${h4}=>{${k}.nai.comicGutter=${h4}}}),` +
+        `${xt}=${ne}(()=>${jl}(${tt}.value,${k}.nai.comicCustomPanelStyles)),` +
+        `__psIsCustom=${ne}(()=>!${Ga}.some(_x=>_x.id===${tt}.value)),` +
+        `__psOpen=${refFn}(!1),__psEditId=${refFn}(""),__psLabel=${refFn}(""),__psDesc=${refFn}(""),__psRule=${refFn}(""),__psErr=${refFn}("");` +
+        `function __psStartNew(){__psEditId.value="",__psLabel.value="",__psDesc.value="",__psRule.value="",__psErr.value="",__psOpen.value=!0}` +
+        `function __psStartEdit(){const _x=(${k}.nai.comicCustomPanelStyles??[]).find(_y=>_y.id===${tt}.value);_x&&(__psEditId.value=_x.id,__psLabel.value=_x.label,__psDesc.value=_x.description??"",__psRule.value=_x.rule??"",__psErr.value="",__psOpen.value=!0)}` +
+        `function __psCancel(){__psOpen.value=!1,__psErr.value=""}` +
+        `function __psSave(){const _lb=__psLabel.value.trim(),_rl=__psRule.value.trim(),_ds=__psDesc.value.trim();if(!_lb){__psErr.value="请填写风格名称";return}if(!_rl){__psErr.value="请填写分镜提示词内容";return}const _list=[...${k}.nai.comicCustomPanelStyles??[]];if(__psEditId.value){const _i=_list.findIndex(_y=>_y.id===__psEditId.value);if(_i>=0)_list[_i]={id:__psEditId.value,label:_lb,description:_ds||"自定义分镜风格",rule:_rl};${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=__psEditId.value}else{const _nid="custom_"+Date.now();_list.push({id:_nid,label:_lb,description:_ds||"自定义分镜风格",rule:_rl}),${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=_nid}__psOpen.value=!1,__psErr.value=""}` +
+        `function __psDelete(){if(!__psIsCustom.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),${k}.nai.comicPanelStyle=${Ga}[0].id,__psOpen.value=!1,__psErr.value=""}const __bbiPsVoid=void 0`
+      );
+    },
+    "NaiPanel setup custom panel styles CRUD",
+    "comicPanelStyle??\"eromanga\""
+  );
+
+  // C6. NaiPanel render: inject custom panel style buttons & inline editor below 附加分镜风格 hint
+  code = replaceOnce(
+    code,
+    /(?<m>[\w$]+)\.value\?\((?<w>[\w$]+)\(\),(?<s>[\w$]+)\("div",(?<i4>[\w$]+),\[(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<c>[\w$]+)\("span",\{class:"bbi-field-label"\},"附加分镜风格",-1\)\),[\s\S]*?\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<o4>[\w$]+),(?<R>[\w$]+)\([\w$]+\.value\.description\),1\)\):(?<K>[\w$]+)\("",!0\),\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<r4>[\w$]+)," 分镜风格决定画格怎么排、重点放在哪。「仅通用规则」让模型按事件安排。已有图片需先重写提示词再重画，才会用新风格。 "\)\):\k<K>\("",!0\),/,
+    (match, ...args) => {
+      const { m, w, s, c, R, K } = args.at(-1);
+      const customUi =
+        `${m}.value?(${w}(),${s}("div",{key:"bbi-ps-actions",style:"display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px"},[` +
+        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartNew},"新建自定义风格"),` +
+        `__psIsCustom.value?(${w}(),${s}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartEdit},"编辑当前风格")):${K}("",!0),` +
+        `__psIsCustom.value?(${w}(),${s}("button",{key:1,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psDelete},"删除当前风格")):${K}("",!0)` +
+        `])):${K}("",!0),` +
+        `${m}.value&&__psOpen.value?(${w}(),${s}("div",{key:"bbi-ps-editor",style:"padding:10px;border:1px solid var(--bbi-border, rgba(128,128,128,.3));border-radius:8px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;background:var(--bbi-surface-2, transparent)"},[` +
+        `${c}("div",{class:"bbi-field-label"},${R}(__psEditId.value?"编辑自定义分镜风格":"新建自定义分镜风格"),1),` +
+        `${c}("input",{class:"bbi-input",type:"text",placeholder:"风格名称（如：日式日常恋爱）",value:__psLabel.value,onInput:_ev=>{__psLabel.value=_ev.target.value}},null,40,["value"]),` +
+        `${c}("input",{class:"bbi-input",type:"text",placeholder:"简短说明（可选，显示在下拉框下方）",value:__psDesc.value,onInput:_ev=>{__psDesc.value=_ev.target.value}},null,40,["value"]),` +
+        `${c}("textarea",{class:"bbi-input",rows:5,style:"min-height:96px;resize:vertical",placeholder:"分镜提示词规则（仿照内置风格写明画格节奏、边框、景别偏好及英文画格描述示例）",value:__psRule.value,onInput:_ev=>{__psRule.value=_ev.target.value}},null,40,["value"]),` +
+        `__psErr.value?(${w}(),${s}("p",{key:0,class:"bbi-field-hint",style:"color:var(--bbi-danger, #d32f2f);margin:0"},${R}(__psErr.value),1)):${K}("",!0),` +
+        `${c}("div",{style:"display:flex;gap:8px;justify-content:flex-end"},[` +
+        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psCancel},"取消"),` +
+        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-primary bbi-btn-sm",onClick:__psSave},"保存并切换")` +
+        `])` +
+        `])):${K}("",!0),`;
+      return `${match}${customUi}`;
+    },
+    "Vue UI custom panel styles editor",
+    "附加分镜风格"
+  );
+
+  return code;
 }
 
 function main() {
@@ -149,7 +286,7 @@ function main() {
   code = replaceOnce(
     code,
     /comicPanelStyle:"eromanga",comicGutter:"bleed",comicAntiPossession:!1,/,
-    'comicPanelStyle:"eromanga",comicGutter:"bleed",comicDialogue:!0,comicColorMode:"color",comicAntiPossession:!1,',
+    'comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0),comicPanelStyle:"eromanga",comicGutter:"bleed",comicDialogue:!0,comicColorMode:"color",comicAntiPossession:!1,',
     "Default NAI settings",
     'comicPanelStyle:"eromanga"'
   );
@@ -262,6 +399,10 @@ function main() {
     "插件分开传入页面布局和各格人物，支持切换中文对白气泡及全彩/黑白漫画模式。"
   );
 
+
+  // 13b. Custom Panel Styles: helper, lookup, config normalization, and Vue UI editor
+  code = applyCustomPanelStylesPatch(code);
+
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
     const upstreamRaw = "https://raw.githubusercontent.com/stilljy-commits/ST-BaiBai-Image/main/manifest.json";
@@ -287,7 +428,10 @@ function main() {
     ["Runtime conditional char_caption strip", code.includes(".comicDialogue===!1")],
     ["Runtime quality no text filter", code.includes("!/^no\\s+text$/i.test(_x)")],
     ["Runtime negative text exclusion", code.includes('"text","speech bubble","thought bubble"')],
-    ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")]
+    ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
+    ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
+    ["Custom panel styles default template", code.includes("custom_romcom_daily")],
+    ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
@@ -305,7 +449,7 @@ function main() {
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
     }
-    const patchNote = "自动补丁：新增「漫画对白气泡」开关（简体中文气泡与 Text: 支持）及「漫画色彩模式」（全彩/黑白网点脱色）选项。";
+    const patchNote = "自动补丁：新增「漫画对白气泡」开关、「漫画色彩模式」（全彩/黑白网点脱色）及「自定义附加分镜风格」（预置日式日常恋爱模板）。";
     const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
     if (!notes.includes(patchNote)) {
       mf.release_notes = [patchNote, ...notes];
@@ -315,4 +459,7 @@ function main() {
   }
 }
 
-main();
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+if (isDirectRun) {
+  main();
+}
