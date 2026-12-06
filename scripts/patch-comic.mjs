@@ -34,6 +34,10 @@ const DIALOGUE_THINKING_ADDENDUM = [
   "- 落笔前核对：本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
 ].join("\n");
 
+const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在紧接着生成的该图提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐每位角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n（注：简单模式下若正文包含上述区块，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）";
+
+const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：有「状态与衣着」则先复述「本张图包含角色的衣着为：（对应tag内容）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」，二者同时存在则同时复述，并直接按复述内容写衣着与空间姿态。";
+
 const MONO_COLOR_RULE =
   "14. 色彩与光影(黑白漫画脱色):当前处于黑白漫画模式。禁止在 Base、characters[].tag 及衣着/道具描述中使用具体色相词(blue/brown/pink/red/green/yellow/purple/orange/gold/cyan/warm light/青/茶/粉/红/蓝/绿等一律改写为 dark/light/white/black/grey 等灰阶明暗词);Base 必须写 monochrome, greyscale, screentone, manga(严禁写 full color);自适应使用网点纸(screentone)、高对比明暗与清晰墨线;各格只写光源方向和明暗对比,不写环境色。";
 
@@ -45,8 +49,8 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
     id: "custom_romcom_daily",
     label: "日式日常恋爱（自定义）",
     description:
-      "贴近日常恋爱喜剧与纯爱漫的舒缓节奏：以人物视线交换、微表情拉近与心动停顿为核心，偶用柔光与微出框烘托氛围。",
-    rule: "日式日常恋爱分镜:以规整舒缓的横读格与竖长互动格为主,节奏遵循「日常互动铺垫 → 微妙情绪触动 → 视线/表情特写拉近 → 心动余韵停顿」;重点捕捉眼神躲闪、微红脸颊、指尖轻触与距离拉近等细腻表演(close-up, looking at another, blush)。常规对话保持清晰稳定的画格边界与舒适留白,避免生硬大斜切;情绪升温或心动瞬间可放大为一处纵长主格或横向特写格,允许轻度柔光、光斑或人物肩发微出框(soft lighting, bokeh, outside border),背景在心动特写时适度简化或虚化以聚焦双人氛围。画格大小与位置写成英文完整句,例如 A tall vertical panel on the right highlights the two characters standing close together. A narrow horizontal close-up panel focuses on her blushing face and averted gaze."
+      "贴近日常恋爱喜剧与纯爱漫的紧凑舒缓节奏：聚焦人物视线交换与心动反应，减少无意义分镜与空镜，采用清晰黑色实线分格且允许人物跨格演出。",
+    rule: "日式日常恋爱分镜:以规整舒缓的横读格与竖长互动格为主,节奏遵循「日常互动铺垫 → 微妙情绪触动 → 视线/表情特写拉近 → 心动余韵停顿」;重点捕捉眼神躲闪、微红脸颊、指尖轻触与距离拉近等细腻表演(close-up, looking at another, blush)。尽量减少无意义分镜与空分镜:每格必须承载明确的剧情推进、有效互动或清晰情绪反应,不为凑格数拆出重复镜头或过渡废格,尽量不安排纯风景/纯物件/无人物的空镜格,环境交代优先并入含人物的画格呈现。所有漫画分格统一使用清晰干脆的黑色实线边框(black border),避免生硬大斜切;情绪升温或心动瞬间可放大为一处纵长主格或横向特写格,背景在心动特写时适度简化或虚化(soft lighting, bokeh),允许人物肩发、动作或局部元素越框跨格演出(outside border),跨格内容正常覆盖在黑线之上、不受边框遮挡。画格边框、大小与位置写成英文完整句,例如 Each panel has crisp solid black borders. A tall vertical panel on the right highlights the two characters standing close together, with her hair extending slightly outside the black panel border. A narrow horizontal close-up panel focuses on her blushing face and averted gaze."
   }
 ];
 
@@ -204,6 +208,73 @@ export function applyCustomPanelStylesPatch(code) {
 
   return code;
 }
+
+export function applyDetailsStateCapturePatch(code) {
+  // D1. Upgrade Hn(e, t) to capture <details><summary>状态与衣着</summary> & <details><summary>角色空间状态</summary>
+  // blocks by character offset, attach active state to each P# segment, and append grouped index to promptText.
+  code = replaceOnce(
+    code,
+    /function (?<hn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{const (?<n>[\w$]+)=String\(\k<e>\?\?""\),(?<s>[\w$]+)=(?<cf>[\w$]+)\(\[\.\.\.(?<iv>[\w$]+)\(\k<n>,\k<t>\),\.\.\.(?<ss>[\w$]+)\(\k<n>,new RegExp\((?<vr>[\w$]+),"g"\)\)\]\),(?<i>[\w$]+)=(?<hfn>[\w$]+)\(\k<n>\)\.map\((?<o>[\w$]+)=>\(\{sourceLine:\k<o>\.index,text:(?<mfn>[\w$]+)\(\k<n>,\k<o>,\k<s>\)\}\)\)\.filter\(\k<o>=>!!\k<o>\.text\)\.map\(\(\k<o>,(?<r>[\w$]+)\)=>\(\{id:`P\$\{\k<r>\+1\}`,\.\.\.\k<o>\}\)\);return\{promptText:\k<i>\.map\(\k<o>=>`\$\{\k<o>\.text\} ⟦\$\{\k<o>\.id\}⟧`\)\.join\(`\n\n`\),segments:\k<i>\}\}/,
+    (...args) => {
+      const { hn, e, t, n, s, cf, iv, ss, vr, i, hfn, o, mfn, r } = args.at(-1);
+      return (
+        `function __bbiExtractDetailsStates(_raw){` +
+        `const _out=[],_re=/<details\\b[^>]*>[\\s\\S]*?<summary\\b[^>]*>([\\s\\S]*?)<\\/summary>([\\s\\S]*?)<\\/details>/gi;` +
+        `for(const _m of _raw.matchAll(_re)){` +
+        `const _sum=_m[1].replace(/<[^>]+>/g,"").trim();` +
+        `const _k=_sum.includes("状态与衣着")?"clothing":_sum.includes("角色空间状态")?"spatial":"";` +
+        `if(!_k)continue;` +
+        `const _txt=_m[2].replace(/<br\\s*\\/?>/gi,"\\n").replace(/<\\/(?:div|p|li|tr)>/gi,"\\n").replace(/<[^>]+>/g,"").split("\\n").map(_l=>_l.trim()).filter(Boolean).join("\\n");` +
+        `if(_txt)_out.push({kind:_k,start:_m.index,end:_m.index+_m[0].length,text:_txt})}` +
+        `return _out}` +
+        `function __bbiFormatStateIndex(_segs){` +
+        `const _groups=[];` +
+        `for(const _sg of _segs){` +
+        `const _c=_sg._stateClothing||"",_sp=_sg._stateSpatial||"";` +
+        `if(!_c&&!_sp)continue;` +
+        `const _prev=_groups[_groups.length-1];` +
+        `if(_prev&&_prev.c===_c&&_prev.sp===_sp)_prev.ids.push(_sg.id);` +
+        `else _groups.push({ids:[_sg.id],c:_c,sp:_sp})}` +
+        `if(!_groups.length)return"";` +
+        `const _lines=["【已捕获的正文状态与空间分段索引（为对应段落场景生图前必须复述）】"];` +
+        `for(const _g of _groups){` +
+        `const _rng=_g.ids.length>1?_g.ids[0]+"～"+_g.ids[_g.ids.length-1]:_g.ids[0];` +
+        `_lines.push("- 适用段落 "+_rng+"：");` +
+        `if(_g.c)_lines.push("  · 状态与衣着："+_g.c.replace(/\\n+/g," / "));` +
+        `if(_g.sp)_lines.push("  · 角色空间状态："+_g.sp.replace(/\\n+/g," / "))}` +
+        `return _lines.join("\\n")}` +
+        `function ${hn}(${e},${t}){` +
+        `const ${n}=String(${e}??""),_det=__bbiExtractDetailsStates(${n}),` +
+        `${s}=${cf}([...${iv}(${n},${t}),...${ss}(${n},new RegExp(${vr},"g")),..._det.map(_b=>({start:_b.start,end:_b.end}))]),` +
+        `${i}=${hfn}(${n}).map(${o}=>{` +
+        `const _tx=${mfn}(${n},${o},${s});if(!_tx)return null;` +
+        `let _c="",_sp="";` +
+        `for(const _b of _det){if(_b.end<=${o}.start){if(_b.kind==="clothing")_c=_b.text;else if(_b.kind==="spatial")_sp=_b.text}}` +
+        `return{sourceLine:${o}.index,text:_tx,..._c?{_stateClothing:_c}:{},..._sp?{_stateSpatial:_sp}:{}}` +
+        `}).filter(Boolean).map((${o},${r})=>({id:\`P\${${r}+1}\`,...${o}}));` +
+        `const _base=${i}.map(${o}=>\`\${${o}.text} ⟦\${${o}.id}⟧\`).join(\`\\n\\n\`),_idx=__bbiFormatStateIndex(${i});` +
+        `return{promptText:_idx?_base+\`\\n\\n\`+_idx:_base,segments:${i}}}`
+      );
+    },
+    "Hn() capture <details> 状态与衣着 / 角色空间状态",
+    "⟦${"
+  );
+
+  // D2. Streaming/marker batch builder: append __bbiFormatStateIndex(r) to batch promptText
+  code = replaceOnce(
+    code,
+    /const (?<a>[\w$]+)=\{\s*segments:(?<r>[\w$]+),promptText:\k<r>\.map\((?<c>[\w$]+)=>`\$\{\k<c>\.text\} ⟦\$\{\k<c>\.id\}⟧`\)\.join\(`\n\n`\)\}/,
+    (...args) => {
+      const { a, r, c } = args.at(-1);
+      return `const _bIdx=__bbiFormatStateIndex(${r}),_bTxt=${r}.map(${c}=>\`\${${c}.text} ⟦\${${c}.id}⟧\`).join(\`\\n\\n\`),${a}={segments:${r},promptText:_bIdx?_bTxt+\`\\n\\n\`+_bIdx:_bTxt}`;
+    },
+    "Streaming batch promptText state index",
+    "本批有"
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -329,7 +400,7 @@ function main() {
         `.replace("禁止换行、禁止 <image> 包装、禁止 @page/@panel/@character 等任何标记。","禁止 <image> 包装、禁止 @page/@panel/@character 等旧标记；仅含旁白/拟音/画外对白时在最末尾换行写 \\nText: 原文。")` +
         `+\`\n\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)};` +
         `}` +
-        `const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
+        `${r}+="\\n\\n"+${JSON.stringify(STATE_SPATIAL_REF_RULE)};const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
       );
     },
     "K$ dynamic dialogue injection & extra rules wording",
@@ -342,7 +413,7 @@ function main() {
     /function (?<yfn>[\w$]+)\((?<params>[^)]*)\)\{if\((?<i>[\w$]+)\.backend==="nai"\)\{if\((?<rd>[\w$]+)\((?<rdArgs>[^)]+)\)\)return (?<s>[\w$]+)==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
     (...args) => {
       const { yfn, params, i, rd, rdArgs, s, jfn, nx } = args.at(-1);
-      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};return ${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c}`;
+      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};const _d=${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c;return _d+\`\n\`+${JSON.stringify(STATE_SPATIAL_THINKING)}}`;
     },
     "Y$ dynamic dialogue thinking checklist",
     '==="fixed-markers"?'
@@ -358,7 +429,7 @@ function main() {
       return (
         `,${t}.comicDialogue!==!1?${jg}.replace("只用画面讲故事。对白情绪用动作与表情表达，省略文字、气泡、旁白和拟音。",${JSON.stringify(DIALOGUE_CONTRACT)})+\`\\n\\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)}:${jg},${f},${mid},` +
         `${t}.comicColorMode==="monochrome"?${JSON.stringify(MONO_SIMPLE_COLOR_RULE)}:"【色彩】full color，保留本镜头已确认的发色、瞳色与服装主色，包含正文明确的临时变化。"];` +
-        `return ${t}.comicExtraRules?.trim()&&${h}.push(\`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应与当前对白设置。`
+        `${h}.push(${JSON.stringify(STATE_SPATIAL_REF_RULE)});return ${t}.comicExtraRules?.trim()&&${h}.push(\`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应与当前对白设置。`
       );
     },
     "q$ simple mode dynamic dialogue + monochrome",
@@ -403,8 +474,9 @@ function main() {
   );
 
 
-  // 13b. Custom Panel Styles: helper, lookup, config normalization, and Vue UI editor
+  // 13b. Custom Panel Styles & <details> State/Spatial Capture
   code = applyCustomPanelStylesPatch(code);
+  code = applyDetailsStateCapturePatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -434,7 +506,9 @@ function main() {
     ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
     ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
     ["Custom panel styles default template", code.includes("custom_romcom_daily")],
-    ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")]
+    ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
+    ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
+    ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
@@ -452,7 +526,7 @@ function main() {
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
     }
-    const patchNote = "自动补丁：新增「漫画对白气泡」开关、「漫画色彩模式」（全彩/黑白网点脱色）及「自定义附加分镜风格」（预置日式日常恋爱模板）。";
+    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑，以及正文<details>状态与衣着/角色空间状态分段捕捉与生图前强制复述。";
     const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
     if (!notes.includes(patchNote)) {
       mf.release_notes = [patchNote, ...notes];
