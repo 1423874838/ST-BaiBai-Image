@@ -77,6 +77,7 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
 
 export function applyCustomPanelStylesPatch(code) {
   // C1. Panel style lookup helper (Jl) + __bbiDefaultCustomPanelStyles + __bbiNormCustomPanelStyles
+  // Supports both brand-new custom styles AND non-destructive overrides of built-in styles.
   let jlName = "";
   code = replaceOnce(
     code,
@@ -89,12 +90,12 @@ export function applyCustomPanelStylesPatch(code) {
         `function __bbiNormCustomPanelStyles(_l){` +
         `if(_l===void 0)return __bbiDefaultCustomPanelStyles.map(_x=>({..._x}));` +
         `if(!Array.isArray(_l))return[];` +
-        `const _s=new Set(${ga}.map(_x=>_x.id)),_o=[];` +
+        `const _seen=new Set,_o=[];` +
         `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
         `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
-        `if(!_id||!_lb||!_rl||_s.has(_id))continue;_s.add(_id),_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_rl})}` +
+        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id),_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_rl})}` +
         `return _o}` +
-        `function ${jl}(${e},_c){return ${ga}.find(${t}=>${t}.id===${e})??(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}[0]}`
+        `function ${jl}(${e},_c){return(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}.find(${t}=>${t}.id===${e})??${ga}[0]}`
       );
     },
     "Custom panel styles helper & lookup",
@@ -136,7 +137,7 @@ export function applyCustomPanelStylesPatch(code) {
     "comicPanelStyle:"
   );
 
-  // C5. NaiPanel setup: capture Vue ref() and wire dynamic options + CRUD state/handlers
+  // C5. NaiPanel setup: capture Vue ref() and wire dynamic options + built-in/custom edit & reset CRUD
   const refMatch = code.match(
     /__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>[\w$]+\.defaultBackend==="nai"\),[\w$]+=(?<refFn>[\w$]+)\(!1\)/
   );
@@ -151,25 +152,27 @@ export function applyCustomPanelStylesPatch(code) {
     (...args) => {
       const { De, Ga, h1, Ue, Ha, h2, tt, ne, k, h3, bt, h4, xt, jl } = args.at(-1);
       return (
-        `${De}=${ne}(()=>[...${Ga},...${k}.nai.comicCustomPanelStyles??[]].map(${h1}=>({value:${h1}.id,label:${h1}.label}))),` +
+        `${De}=${ne}(()=>{const _ov=${k}.nai.comicCustomPanelStyles??[],_bIds=new Set(${Ga}.map(_x=>_x.id)),_base=${Ga}.map(_x=>{const _m=_ov.find(_y=>_y.id===_x.id);return{value:_x.id,label:_m?_m.label+"（已编辑）":_x.label}}),_extra=_ov.filter(_x=>!_bIds.has(_x.id)).map(${h1}=>({value:${h1}.id,label:${h1}.label}));return[..._base,..._extra]}),` +
         `${Ue}=${Ha}.map(${h2}=>({value:${h2}.id,label:${h2}.label})),` +
         `${tt}=${ne}({get:()=>${k}.nai.comicPanelStyle??"eromanga",set:${h3}=>{${k}.nai.comicPanelStyle=${h3}}}),` +
         `${bt}=${ne}({get:()=>${k}.nai.comicGutter??"bleed",set:${h4}=>{${k}.nai.comicGutter=${h4}}}),` +
         `${xt}=${ne}(()=>${jl}(${tt}.value,${k}.nai.comicCustomPanelStyles)),` +
         `__psIsCustom=${ne}(()=>!${Ga}.some(_x=>_x.id===${tt}.value)),` +
-        `__psOpen=${refFn}(!1),__psEditId=${refFn}(""),__psLabel=${refFn}(""),__psDesc=${refFn}(""),__psRule=${refFn}(""),__psErr=${refFn}("");` +
-        `function __psStartNew(){__psEditId.value="",__psLabel.value="",__psDesc.value="",__psRule.value="",__psErr.value="",__psOpen.value=!0}` +
-        `function __psStartEdit(){const _x=(${k}.nai.comicCustomPanelStyles??[]).find(_y=>_y.id===${tt}.value);_x&&(__psEditId.value=_x.id,__psLabel.value=_x.label,__psDesc.value=_x.description??"",__psRule.value=_x.rule??"",__psErr.value="",__psOpen.value=!0)}` +
+        `__psIsBuiltinEdited=${ne}(()=>${Ga}.some(_x=>_x.id===${tt}.value)&&(${k}.nai.comicCustomPanelStyles??[]).some(_x=>_x.id===${tt}.value)),` +
+        `__psOpen=${refFn}(!1),__psEditId=${refFn}(""),__psEditBuiltin=${refFn}(!1),__psLabel=${refFn}(""),__psDesc=${refFn}(""),__psRule=${refFn}(""),__psErr=${refFn}("");` +
+        `function __psStartNew(){__psEditId.value="",__psEditBuiltin.value=!1,__psLabel.value="",__psDesc.value="",__psRule.value="",__psErr.value="",__psOpen.value=!0}` +
+        `function __psStartEdit(){const _cur=${jl}(${tt}.value,${k}.nai.comicCustomPanelStyles);_cur&&(__psEditId.value=_cur.id,__psEditBuiltin.value=${Ga}.some(_x=>_x.id===_cur.id),__psLabel.value=_cur.label,__psDesc.value=_cur.description??"",__psRule.value=_cur.rule??"",__psErr.value="",__psOpen.value=!0)}` +
         `function __psCancel(){__psOpen.value=!1,__psErr.value=""}` +
-        `function __psSave(){const _lb=__psLabel.value.trim(),_rl=__psRule.value.trim(),_ds=__psDesc.value.trim();if(!_lb){__psErr.value="请填写风格名称";return}if(!_rl){__psErr.value="请填写分镜提示词内容";return}const _list=[...${k}.nai.comicCustomPanelStyles??[]];if(__psEditId.value){const _i=_list.findIndex(_y=>_y.id===__psEditId.value);if(_i>=0)_list[_i]={id:__psEditId.value,label:_lb,description:_ds||"自定义分镜风格",rule:_rl};${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=__psEditId.value}else{const _nid="custom_"+Date.now();_list.push({id:_nid,label:_lb,description:_ds||"自定义分镜风格",rule:_rl}),${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=_nid}__psOpen.value=!1,__psErr.value=""}` +
-        `function __psDelete(){if(!__psIsCustom.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),${k}.nai.comicPanelStyle=${Ga}[0].id,__psOpen.value=!1,__psErr.value=""}const __bbiPsVoid=void 0`
+        `function __psSave(){const _lb=__psLabel.value.trim(),_rl=__psRule.value.trim(),_ds=__psDesc.value.trim();if(!_lb){__psErr.value="请填写风格名称";return}if(!_rl&&__psEditId.value!=="universal"){__psErr.value="请填写分镜提示词内容";return}const _list=[...${k}.nai.comicCustomPanelStyles??[]];if(__psEditId.value){const _i=_list.findIndex(_y=>_y.id===__psEditId.value),_item={id:__psEditId.value,label:_lb,description:_ds||"自定义分镜风格",rule:_rl};_i>=0?_list[_i]=_item:_list.push(_item);${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=__psEditId.value}else{const _nid="custom_"+Date.now();_list.push({id:_nid,label:_lb,description:_ds||"自定义分镜风格",rule:_rl}),${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=_nid}__psOpen.value=!1,__psErr.value=""}` +
+        `function __psDelete(){if(!__psIsCustom.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),${k}.nai.comicPanelStyle=${Ga}[0].id,__psOpen.value=!1,__psErr.value=""}` +
+        `function __psResetBuiltin(){if(!__psIsBuiltinEdited.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),__psOpen.value=!1,__psErr.value=""}const __bbiPsVoid=void 0`
       );
     },
-    "NaiPanel setup custom panel styles CRUD",
+    "NaiPanel setup custom & built-in panel styles CRUD",
     "comicPanelStyle??\"eromanga\""
   );
 
-  // C6. NaiPanel render: inject custom panel style buttons & inline editor below 附加分镜风格 hint
+  // C6. NaiPanel render: inject edit button for ALL styles (built-in + custom), plus delete (custom) or reset (edited built-in)
   code = replaceOnce(
     code,
     /(?<m>[\w$]+)\.value\?\((?<w>[\w$]+)\(\),(?<s>[\w$]+)\("div",(?<i4>[\w$]+),\[(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<c>[\w$]+)\("span",\{class:"bbi-field-label"\},"附加分镜风格",-1\)\),[\s\S]*?\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<o4>[\w$]+),(?<R>[\w$]+)\([\w$]+\.value\.description\),1\)\):(?<K>[\w$]+)\("",!0\),\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<r4>[\w$]+)," 分镜风格决定画格怎么排、重点放在哪。「仅通用规则」让模型按事件安排。已有图片需先重写提示词再重画，才会用新风格。 "\)\):\k<K>\("",!0\),/,
@@ -178,11 +181,12 @@ export function applyCustomPanelStylesPatch(code) {
       const customUi =
         `${m}.value?(${w}(),${s}("div",{key:"bbi-ps-actions",style:"display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px"},[` +
         `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartNew},"新建自定义风格"),` +
-        `__psIsCustom.value?(${w}(),${s}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartEdit},"编辑当前风格")):${K}("",!0),` +
-        `__psIsCustom.value?(${w}(),${s}("button",{key:1,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psDelete},"删除当前风格")):${K}("",!0)` +
+        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartEdit},"编辑当前风格"),` +
+        `__psIsCustom.value?(${w}(),${s}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psDelete},"删除当前风格")):${K}("",!0),` +
+        `__psIsBuiltinEdited.value?(${w}(),${s}("button",{key:1,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psResetBuiltin},"恢复默认")):${K}("",!0)` +
         `])):${K}("",!0),` +
         `${m}.value&&__psOpen.value?(${w}(),${s}("div",{key:"bbi-ps-editor",style:"padding:10px;border:1px solid var(--bbi-border, rgba(128,128,128,.3));border-radius:8px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;background:var(--bbi-surface-2, transparent)"},[` +
-        `${c}("div",{class:"bbi-field-label"},${R}(__psEditId.value?"编辑自定义分镜风格":"新建自定义分镜风格"),1),` +
+        `${c}("div",{class:"bbi-field-label"},${R}(__psEditId.value?(__psEditBuiltin.value?"编辑内置分镜风格":"编辑自定义分镜风格"):"新建自定义分镜风格"),1),` +
         `${c}("input",{class:"bbi-input",type:"text",placeholder:"风格名称（如：日式日常恋爱）",value:__psLabel.value,onInput:_ev=>{__psLabel.value=_ev.target.value}},null,40,["value"]),` +
         `${c}("input",{class:"bbi-input",type:"text",placeholder:"简短说明（可选，显示在下拉框下方）",value:__psDesc.value,onInput:_ev=>{__psDesc.value=_ev.target.value}},null,40,["value"]),` +
         `${c}("textarea",{class:"bbi-input",rows:5,style:"min-height:96px;resize:vertical",placeholder:"分镜提示词规则（仿照内置风格写明画格节奏、边框、景别偏好及英文画格描述示例）",value:__psRule.value,onInput:_ev=>{__psRule.value=_ev.target.value}},null,40,["value"]),` +
@@ -194,13 +198,12 @@ export function applyCustomPanelStylesPatch(code) {
         `])):${K}("",!0),`;
       return `${match}${customUi}`;
     },
-    "Vue UI custom panel styles editor",
+    "Vue UI custom & built-in panel styles editor",
     "附加分镜风格"
   );
 
   return code;
 }
-
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
