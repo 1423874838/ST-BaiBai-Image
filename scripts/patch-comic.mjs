@@ -49,8 +49,8 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
     id: "custom_romcom_daily",
     label: "日式日常恋爱（自定义）",
     description:
-      "贴近日常恋爱喜剧与纯爱漫的紧凑舒缓节奏：聚焦人物视线交换与心动反应，减少无意义分镜与空镜，采用清晰黑色实线分格且允许人物跨格演出。",
-    rule: "日式日常恋爱分镜:以规整舒缓的横读格与竖长互动格为主,节奏遵循「日常互动铺垫 → 微妙情绪触动 → 视线/表情特写拉近 → 心动余韵停顿」;重点捕捉眼神躲闪、微红脸颊、指尖轻触与距离拉近等细腻表演(close-up, looking at another, blush)。尽量减少无意义分镜与空分镜:每格必须承载明确的剧情推进、有效互动或清晰情绪反应,不为凑格数拆出重复镜头或过渡废格,尽量不安排纯风景/纯物件/无人物的空镜格,环境交代优先并入含人物的画格呈现。所有漫画分格统一使用清晰干脆的黑色实线边框(black border),避免生硬大斜切;情绪升温或心动瞬间可放大为一处纵长主格或横向特写格,背景在心动特写时适度简化或虚化(soft lighting, bokeh),允许人物肩发、动作或局部元素越框跨格演出(outside border),跨格内容正常覆盖在黑线之上、不受边框遮挡。画格边框、大小与位置写成英文完整句,例如 Each panel has crisp solid black borders. A tall vertical panel on the right highlights the two characters standing close together, with her hair extending slightly outside the black panel border. A narrow horizontal close-up panel focuses on her blushing face and averted gaze."
+      "动态分镜规则：日常剧情用常规四格分镜，动作较大或激烈处用斜切/跨格与特写格，强冲击或高潮剧情可用整页单格（最多不超过两页）；少空镜、黑色实线边框。",
+    rule: "日式日常恋爱动态分镜:依据剧情张力动态切换分镜结构,并尽量减少无意义分镜与空分镜(每格须承载明确剧情推进、有效互动或清晰情绪反应,不拆重复镜头或过渡废格,尽量不安排无人物空镜格,环境优先并入含人物画格)。所有分格页统一使用清晰干脆的黑色实线边框(black border),人物动作或局部元素跨格演出(outside border)时正常覆盖在黑线之上、不受边框遮挡。1) 日常剧情:一般采用常规规整的四格漫画分镜,横读/四格节奏清晰平稳,重点捕捉眼神躲闪、微红脸颊、指尖轻触等细腻互动(looking at another, blush)。2) 动作幅度较大或剧情激烈处:切换为动态斜切分镜与跨格分镜,使用斜切边框并可嵌入特写格(close-up, cut-in, outside border, emphasis lines)放大肢体动势、关键接触或情绪爆发。3) 强冲击性或高潮剧情:可不分格,直接使用一整页单格画面(full page comic)作为高潮页承载决定性瞬间,但本次生成中整页高潮页最多不超过两页。画格边框、大小与位置写成英文完整句,例如 Each panel has crisp solid black borders. Four balanced rectangular panels advance the daily conversation. / Adjacent panels use dynamic diagonal black borders, with a tight close-up cut-in panel and the character's motion extending outside the panel border. / This single full page comic panel fills the entire page for the climactic moment."
   }
 ];
 
