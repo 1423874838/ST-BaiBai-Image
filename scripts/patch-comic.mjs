@@ -275,6 +275,125 @@ export function applyDetailsStateCapturePatch(code) {
   return code;
 }
 
+
+export function applyTopSystemPromptPatch(code) {
+  // T1. Add global helpers + default autoTag fields (topSystemPrompts, activeTopSystemPromptId)
+  code = replaceOnce(
+    code,
+    /prompts:\{jailbreak:"",naiSpec:"",naiV5Spec:"",comfySpec:"",comfyThinking:"",naiThinking:"",naiV5Thinking:""\}\}/,
+    (match) => `topSystemPrompts:[],activeTopSystemPromptId:"",${match}`,
+    "Default autoTag topSystemPrompts fields",
+    'prompts:{jailbreak:""'
+  );
+
+  // T2. Define __bbiNormTopSystemPrompts & __bbiGetActiveTopSystemPrompt right before config normalization of prompts
+  code = replaceOnce(
+    code,
+    /(?<batch>streamAnalysisBatchSize:[\w$]+\((?<r>[\w$]+)\.streamAnalysisBatchSize\),)prompts:\(\(\)=>\{/,
+    (...args) => {
+      const { batch, r } = args.at(-1);
+      return (
+        `${batch}` +
+        `topSystemPrompts:(Array.isArray(${r}.topSystemPrompts)?(()=>{const _s=new Set,_o=[];for(const _x of ${r}.topSystemPrompts){if(!_x||typeof _x!="object")continue;const _id=typeof _x.id=="string"?_x.id.trim():"",_nm=typeof _x.name=="string"?_x.name.trim():"",_ct=typeof _x.content=="string"?_x.content:"";if(!_id||!_nm||_s.has(_id))continue;_s.add(_id),_o.push({id:_id,name:_nm,content:_ct})}return _o})():[]),` +
+        `activeTopSystemPromptId:typeof ${r}.activeTopSystemPromptId=="string"?${r}.activeTopSystemPromptId.trim():"",` +
+        `prompts:(()=>{`
+      );
+    },
+    "Normalize autoTag topSystemPrompts & activeTopSystemPromptId",
+    "streamAnalysisBatchSize:"
+  );
+
+  // T3. Inject active top system prompt as the VERY FIRST role:"system" message (before jailbreak)
+  code = replaceOnce(
+    code,
+    /(?<se>[\w$]+)=\[\],(?<we>[\w$]+)=\((?<n>[\w$]+)\.prompts\?\.jailbreak\?\?""\)\.trim\(\)\|\|(?<xg>[\w$]+);\k<se>\.push\(\{role:"system",content:\k<we>\}\),/,
+    (...args) => {
+      const { se, we, n, xg } = args.at(-1);
+      return (
+        `${se}=[];` +
+        `const __bbiTopSys=(()=>{const _id=(${n}.activeTopSystemPromptId??"").trim(),_list=Array.isArray(${n}.topSystemPrompts)?${n}.topSystemPrompts:[];if(!_id)return"";const _hit=_list.find(_x=>_x&&_x.id===_id);return typeof _hit?.content=="string"?_hit.content.trim():""})();` +
+        `__bbiTopSys&&${se}.push({role:"system",content:__bbiTopSys});` +
+        `const ${we}=(${n}.prompts?.jailbreak??"").trim()||${xg};${se}.push({role:"system",content:${we}}),`
+      );
+    },
+    "Inject topSystemPrompt at top of LLM system messages",
+    "prompts?.jailbreak"
+  );
+
+  // T4. Settings setup: wire reactive state & preset CRUD right after custom prompt modal refs
+  // Capture computed fn (ne) and ref fn (ee) and settings store (k) from Settings setup
+  const settingsSetupRef = code.match(
+    /__name:"index",setup\([^)]*\)\{const [\w$]+=\[\{value:"auto",label:"自动"\}[\s\S]{0,300}?(?<ne>[\w$]+)\(\{get:\(\)=>/
+  );
+  if (!settingsSetupRef?.groups?.ne) {
+    throw new Error('[patch-comic] Failed to capture computed() in Settings setup');
+  }
+  const neFn = settingsSetupRef.groups.ne;
+
+  code = replaceOnce(
+    code,
+    /(?<N>[\w$]+)=(?<ee>[\w$]+)\(null\),(?<W>[\w$]+)=\k<ee>\(""\),(?<Y>[\w$]+)=\k<ee>\(null\);function (?<X>[\w$]+)\((?<I>[\w$]+)\)\{return (?<k>[\w$]+)\.autoTag\.prompts\[\k<I>\]\.trim\(\)\.length>0\}/,
+    (match, ...args) => {
+      const { ee, k } = args.at(-1);
+      return (
+        `${match}` +
+        `const __tspList=${neFn}(()=>Array.isArray(${k}.autoTag.topSystemPrompts)?${k}.autoTag.topSystemPrompts:[]),` +
+        `__tspOpts=${neFn}(()=>[{value:"",label:"不使用（留空）"},...__tspList.value.map(_x=>({value:_x.id,label:_x.name}))]),` +
+        `__tspSel=${neFn}({get:()=>{const _id=${k}.autoTag.activeTopSystemPromptId??"";return __tspList.value.some(_x=>_x.id===_id)?_id:""},set:_v=>{${k}.autoTag.activeTopSystemPromptId=_v;const _hit=__tspList.value.find(_x=>_x.id===_v);if(_hit){__tspName.value=_hit.name,__tspBody.value=_hit.content}else{__tspName.value="",__tspBody.value=""}__tspMsg.value=""}}),` +
+        `__tspInitHit=__tspList.value.find(_x=>_x.id===(${k}.autoTag.activeTopSystemPromptId??"")),` +
+        `__tspName=${ee}(__tspInitHit?.name??""),__tspBody=${ee}(__tspInitHit?.content??""),__tspMsg=${ee}("");` +
+        `function __tspNew(){${k}.autoTag.activeTopSystemPromptId="",__tspName.value="",__tspBody.value="",__tspMsg.value="已切换到新建空白方案，填写后点击「保存方案」即可生效。"}` +
+        `function __tspSave(_asNew=!1){const _nm=__tspName.value.trim(),_ct=__tspBody.value;if(!_nm){__tspMsg.value="请先填写方案名称";return}const _arr=[...__tspList.value],_curId=_asNew?"":__tspSel.value;if(_curId){const _idx=_arr.findIndex(_x=>_x.id===_curId);if(_idx>=0)_arr[_idx]={id:_curId,name:_nm,content:_ct};${k}.autoTag.topSystemPrompts=_arr,${k}.autoTag.activeTopSystemPromptId=_curId,__tspMsg.value="已保存方案「"+_nm+"」"}else{const _nid="tsp_"+Date.now();_arr.push({id:_nid,name:_nm,content:_ct}),${k}.autoTag.topSystemPrompts=_arr,${k}.autoTag.activeTopSystemPromptId=_nid,__tspMsg.value="已新建并启用方案「"+_nm+"」"}}` +
+        `function __tspDel(){const _curId=__tspSel.value;if(!_curId)return;${k}.autoTag.topSystemPrompts=__tspList.value.filter(_x=>_x.id!==_curId),${k}.autoTag.activeTopSystemPromptId="",__tspName.value="",__tspBody.value="",__tspMsg.value="已删除该方案并切回不使用"}`
+      );
+    },
+    "Settings setup topSystemPrompt CRUD",
+    "autoTag.prompts["
+  );
+
+  // T5. Settings render: capture Select component (St) from 基本设置, then inject 置顶系统提示词 section right before 自定义提示词
+  const selectMatch = code.match(
+    /title:"基本设置",open:!1\},\{default:[\w$]+\(\(\)=>\[[\w$]+\("div",[\w$]+,\[[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+\("span",\{class:"bbi-field-label"\},"主题",-1\)\),[\w$]+\((?<St>[\w$]+),\{modelValue:/
+  );
+  if (!selectMatch?.groups?.St) {
+    throw new Error('[patch-comic] Failed to capture Select component in Settings render');
+  }
+  const StComp = selectMatch.groups.St;
+
+  code = replaceOnce(
+    code,
+    /(?<D>[\w$]+)\((?<At>[\w$]+),\{title:"自定义提示词",open:!1\},\{default:(?<Ve>[\w$]+)\(\(\)=>\[(?<u>[\w$]+)\("ul",[\w$]+,\[\((?<op>[\w$]+)\(\),(?<bl>[\w$]+)\([\w$]+,null,[\w$]+\([\w$]+,[\w$]+=>\k<u>\("li",[\s\S]*?(?<R>[\w$]+)\([\w$]+\.label\)/,
+    (match, ...args) => {
+      const { D, At, Ve, u, op, bl, R } = args.at(-1);
+      // Also find createCommentVNode helper (Z) in Settings render by checking nearby `:Z("",!0)` or use `null` safely via ternary
+      const topSection =
+        `${D}(${At},{title:"置顶系统提示词",open:!1},{default:${Ve}(()=>[` +
+        `${u}("p",{class:"bbi-field-hint"},"生图分析时，当前选中方案的内容会作为第一条 system 消息放置在最上方（位于破限词与所有规范之前）。支持保存多套方案并随时切换；选择「不使用」则不注入。"),` +
+        `${u}("div",{class:"bbi-select-row"},[` +
+        `${u}("span",{class:"bbi-field-label"},"当前方案"),` +
+        `${D}(${StComp},{modelValue:__tspSel.value,"onUpdate:modelValue":_v=>{__tspSel.value=_v},options:__tspOpts.value,"aria-label":"置顶系统提示词方案"},null,8,["modelValue","options"])` +
+        `]),` +
+        `${u}("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"},[` +
+        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__tspNew},"新建方案"),` +
+        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-primary bbi-btn-sm",onClick:()=>__tspSave(!1)},"保存当前方案"),` +
+        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:()=>__tspSave(!0)},"另存为新方案"),` +
+        `__tspSel.value?(${op}(),${bl}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__tspDel},"删除当前方案")):null` +
+        `]),` +
+        `${u}("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:4px"},[` +
+        `${u}("input",{class:"bbi-input",type:"text",placeholder:"方案名称（如：通用置顶规则 / 日漫强化）",value:__tspName.value,onInput:_ev=>{__tspName.value=_ev.target.value}},null,40,["value"]),` +
+        `${u}("textarea",{class:"bbi-input",rows:6,style:"min-height:120px;resize:vertical",placeholder:"输入系统提示词内容，生图时将放置在最上方（第一条 system 消息）...",value:__tspBody.value,onInput:_ev=>{__tspBody.value=_ev.target.value}},null,40,["value"])` +
+        `]),` +
+        `__tspMsg.value?(${op}(),${bl}("p",{key:0,class:"bbi-field-hint",style:"margin-top:6px"},${R}(__tspMsg.value),1)):null` +
+        `])}),`;
+      return `${topSection}${match}`;
+    },
+    "Settings render 置顶系统提示词 section",
+    '"自定义提示词"'
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -477,6 +596,7 @@ function main() {
   // 13b. Custom Panel Styles & <details> State/Spatial Capture
   code = applyCustomPanelStylesPatch(code);
   code = applyDetailsStateCapturePatch(code);
+  code = applyTopSystemPromptPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -508,7 +628,8 @@ function main() {
     ["Custom panel styles default template", code.includes("custom_romcom_daily")],
     ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
     ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
-    ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")]
+    ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
+    ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
@@ -526,7 +647,7 @@ function main() {
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
     }
-    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑，以及正文<details>状态与衣着/角色空间状态分段捕捉与生图前强制复述。";
+    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述，以及置顶系统提示词多方案输入框。";
     const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
     if (!notes.includes(patchNote)) {
       mf.release_notes = [patchNote, ...notes];
