@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * ST-BaiBai-Image 漫画模式自动补丁脚本（全动态变量捕获 + 兼容 CRLF/LF）
- * 特点：所有压缩后的函数名、参数名、局部变量名均通过正则动态捕获，不写死任何混淆标识符。
+ * ST-BaiBai-Image 漫画模式自动补丁脚本 v6（全动态变量捕获 + 兼容 CRLF/LF）
+ * 功能：
+ * 1. 「漫画对白气泡」开关（简体中文气泡与 Text: 支持）
+ * 2. 「漫画色彩模式」选择（全彩 / 黑白网点脱色）
+ * 3. 「自动生成 tag」页新增「自动触发最小 Token 数」阈值设置（回复不超过阈值时不自动触发）
  */
 
 import fs from "node:fs";
@@ -34,25 +37,11 @@ const DIALOGUE_THINKING_ADDENDUM = [
   "- 落笔前核对：本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
 ].join("\n");
 
-const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在紧接着生成的该图提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐每位角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n（注：简单模式下若正文包含上述区块，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）";
-
-const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：有「状态与衣着」则先复述「本张图包含角色的衣着为：（对应tag内容）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」，二者同时存在则同时复述，并直接按复述内容写衣着与空间姿态。";
-
 const MONO_COLOR_RULE =
   "14. 色彩与光影(黑白漫画脱色):当前处于黑白漫画模式。禁止在 Base、characters[].tag 及衣着/道具描述中使用具体色相词(blue/brown/pink/red/green/yellow/purple/orange/gold/cyan/warm light/青/茶/粉/红/蓝/绿等一律改写为 dark/light/white/black/grey 等灰阶明暗词);Base 必须写 monochrome, greyscale, screentone, manga(严禁写 full color);自适应使用网点纸(screentone)、高对比明暗与清晰墨线;各格只写光源方向和明暗对比,不写环境色。";
 
 const MONO_SIMPLE_COLOR_RULE =
   "【色彩(黑白漫画脱色)】当前为黑白漫画模式：Base 必须写 monochrome, greyscale, screentone, manga（禁止 full color）；Base、人物与衣着中禁止出现具体色相词，统一改写为 dark/light/white/black/grey 等灰阶明暗词，只写光源方向、网点纸与明暗对比，不写环境色。";
-
-const DEFAULT_CUSTOM_PANEL_STYLES = [
-  {
-    id: "custom_romcom_daily",
-    label: "日式日常恋爱（自定义）",
-    description:
-      "动态分镜规则：日常剧情用常规四格分镜，动作较大或激烈处用斜切/跨格与特写格，强冲击或高潮剧情可用整页单格（最多不超过两页）；少空镜、黑色实线边框。",
-    rule: "日式日常恋爱动态分镜:依据剧情张力动态切换分镜结构,并尽量减少无意义分镜与空分镜(每格须承载明确剧情推进、有效互动或清晰情绪反应,不拆重复镜头或过渡废格,尽量不安排无人物空镜格,环境优先并入含人物画格)。所有分格页统一使用清晰干脆的黑色实线边框(black border),人物动作或局部元素跨格演出(outside border)时正常覆盖在黑线之上、不受边框遮挡。1) 日常剧情:一般采用常规规整的四格漫画分镜,横读/四格节奏清晰平稳,重点捕捉眼神躲闪、微红脸颊、指尖轻触等细腻互动(looking at another, blush)。2) 动作幅度较大或剧情激烈处:切换为动态斜切分镜与跨格分镜,使用斜切边框并可嵌入特写格(close-up, cut-in, outside border, emphasis lines)放大肢体动势、关键接触或情绪爆发。3) 强冲击性或高潮剧情:可不分格,直接使用一整页单格画面(full page comic)作为高潮页承载决定性瞬间,但本次生成中整页高潮页最多不超过两页。画格边框、大小与位置写成英文完整句,例如 Each panel has crisp solid black borders. Four balanced rectangular panels advance the daily conversation. / Adjacent panels use dynamic diagonal black borders, with a tight close-up cut-in panel and the character's motion extending outside the panel border. / This single full page comic panel fills the entire page for the climactic moment."
-  }
-];
 
 function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
   const flags = regex.flags.includes("g") ? regex.flags : regex.flags + "g";
@@ -78,323 +67,8 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
   return next;
 }
 
-
-export function applyCustomPanelStylesPatch(code) {
-  // C1. Panel style lookup helper (Jl) + __bbiDefaultCustomPanelStyles + __bbiNormCustomPanelStyles
-  // Supports both brand-new custom styles AND non-destructive overrides of built-in styles.
-  let jlName = "";
-  code = replaceOnce(
-    code,
-    /function (?<jl>[\w$]+)\((?<e>[\w$]+)\)\{return (?<ga>[\w$]+)\.find\((?<t>[\w$]+)=>\k<t>\.id===\k<e>\)\?\?\k<ga>\[0\]\}(?=function [\w$]+\([\w$]+\)\{return [\w$]+\.find\()/,
-    (...args) => {
-      const { jl, e, ga, t } = args.at(-1);
-      jlName = jl;
-      return (
-        `const __bbiDefaultCustomPanelStyles=${JSON.stringify(DEFAULT_CUSTOM_PANEL_STYLES)};` +
-        `function __bbiNormCustomPanelStyles(_l){` +
-        `if(_l===void 0)return __bbiDefaultCustomPanelStyles.map(_x=>({..._x}));` +
-        `if(!Array.isArray(_l))return[];` +
-        `const _seen=new Set,_o=[];` +
-        `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
-        `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
-        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id),_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_rl})}` +
-        `return _o}` +
-        `function ${jl}(${e},_c){return(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}.find(${t}=>${t}.id===${e})??${ga}[0]}`
-      );
-    },
-    "Custom panel styles helper & lookup",
-    ".find("
-  );
-
-  // C2. Pass comicCustomPanelStyles at all Jl(obj.comicPanelStyle) call sites
-  const jlCallRe = new RegExp(`\\b${jlName.replace(/\$/g, "\\$")}\\(([\\w$]+)\\.comicPanelStyle\\)`, "g");
-  let callCount = 0;
-  code = code.replace(jlCallRe, (_, obj) => {
-    callCount += 1;
-    return `${jlName}(${obj}.comicPanelStyle,${obj}.comicCustomPanelStyles)`;
-  });
-  if (callCount < 2) {
-    throw new Error(`[patch-comic] Expected >=2 ${jlName}(obj.comicPanelStyle) call sites, found ${callCount}`);
-  }
-  console.log(`OK [Custom panel styles lookup call sites (${callCount})]`);
-
-  // C3. Ensure default NAI settings include comicCustomPanelStyles (when invoked standalone on already-patched dist)
-  if (!code.includes("comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0)")) {
-    code = replaceOnce(
-      code,
-      /comicPanelStyle:"eromanga",comicGutter:"bleed",/,
-      'comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0),comicPanelStyle:"eromanga",comicGutter:"bleed",',
-      "Custom panel styles default setting",
-      'comicPanelStyle:"eromanga"'
-    );
-  }
-
-  // C4. Config normalization/migration: persist comicCustomPanelStyles & accept custom IDs in comicPanelStyle
-  code = replaceOnce(
-    code,
-    /comicPanelStyle:(?<ga>[\w$]+)\.find\((?<c>[\w$]+)=>\k<c>\.id===(?<s>[\w$]+)\.comicPanelStyle\)\?\.id\?\?(?<t>[\w$]+)\.comicPanelStyle,/,
-    (...args) => {
-      const { ga, c, s, t } = args.at(-1);
-      return `comicCustomPanelStyles:__bbiNormCustomPanelStyles(${s}.comicCustomPanelStyles),comicPanelStyle:(${ga}.find(${c}=>${c}.id===${s}.comicPanelStyle)??__bbiNormCustomPanelStyles(${s}.comicCustomPanelStyles).find(${c}=>${c}.id===${s}.comicPanelStyle))?.id??${t}.comicPanelStyle,`;
-    },
-    "Custom panel styles config normalization",
-    "comicPanelStyle:"
-  );
-
-  // C5. NaiPanel setup: capture Vue ref() and wire dynamic options + built-in/custom edit & reset CRUD
-  const refMatch = code.match(
-    /__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>[\w$]+\.defaultBackend==="nai"\),[\w$]+=(?<refFn>[\w$]+)\(!1\)/
-  );
-  if (!refMatch?.groups?.refFn) {
-    throw new Error('[patch-comic] Failed to capture Vue ref() in NaiPanel setup');
-  }
-  const refFn = refMatch.groups.refFn;
-
-  code = replaceOnce(
-    code,
-    /(?<De>[\w$]+)=(?<Ga>[\w$]+)\.map\((?<h1>[\w$]+)=>\(\{value:\k<h1>\.id,label:\k<h1>\.label\}\)\),(?<Ue>[\w$]+)=(?<Ha>[\w$]+)\.map\((?<h2>[\w$]+)=>\(\{value:\k<h2>\.id,label:\k<h2>\.label\}\)\),(?<tt>[\w$]+)=(?<ne>[\w$]+)\(\{get:\(\)=>(?<k>[\w$]+)\.nai\.comicPanelStyle\?\?"eromanga",set:(?<h3>[\w$]+)=>\{\k<k>\.nai\.comicPanelStyle=\k<h3>\}\}\),(?<bt>[\w$]+)=\k<ne>\(\{get:\(\)=>\k<k>\.nai\.comicGutter\?\?"bleed",set:(?<h4>[\w$]+)=>\{\k<k>\.nai\.comicGutter=\k<h4>\}\}\),(?<xt>[\w$]+)=\k<ne>\(\(\)=>(?<jl>[\w$]+)\(\k<tt>\.value\)\)/,
-    (...args) => {
-      const { De, Ga, h1, Ue, Ha, h2, tt, ne, k, h3, bt, h4, xt, jl } = args.at(-1);
-      return (
-        `${De}=${ne}(()=>{const _ov=${k}.nai.comicCustomPanelStyles??[],_bIds=new Set(${Ga}.map(_x=>_x.id)),_base=${Ga}.map(_x=>{const _m=_ov.find(_y=>_y.id===_x.id);return{value:_x.id,label:_m?_m.label+"（已编辑）":_x.label}}),_extra=_ov.filter(_x=>!_bIds.has(_x.id)).map(${h1}=>({value:${h1}.id,label:${h1}.label}));return[..._base,..._extra]}),` +
-        `${Ue}=${Ha}.map(${h2}=>({value:${h2}.id,label:${h2}.label})),` +
-        `${tt}=${ne}({get:()=>${k}.nai.comicPanelStyle??"eromanga",set:${h3}=>{${k}.nai.comicPanelStyle=${h3}}}),` +
-        `${bt}=${ne}({get:()=>${k}.nai.comicGutter??"bleed",set:${h4}=>{${k}.nai.comicGutter=${h4}}}),` +
-        `${xt}=${ne}(()=>${jl}(${tt}.value,${k}.nai.comicCustomPanelStyles)),` +
-        `__psIsCustom=${ne}(()=>!${Ga}.some(_x=>_x.id===${tt}.value)),` +
-        `__psIsBuiltinEdited=${ne}(()=>${Ga}.some(_x=>_x.id===${tt}.value)&&(${k}.nai.comicCustomPanelStyles??[]).some(_x=>_x.id===${tt}.value)),` +
-        `__psOpen=${refFn}(!1),__psEditId=${refFn}(""),__psEditBuiltin=${refFn}(!1),__psLabel=${refFn}(""),__psDesc=${refFn}(""),__psRule=${refFn}(""),__psErr=${refFn}("");` +
-        `function __psStartNew(){__psEditId.value="",__psEditBuiltin.value=!1,__psLabel.value="",__psDesc.value="",__psRule.value="",__psErr.value="",__psOpen.value=!0}` +
-        `function __psStartEdit(){const _cur=${jl}(${tt}.value,${k}.nai.comicCustomPanelStyles);_cur&&(__psEditId.value=_cur.id,__psEditBuiltin.value=${Ga}.some(_x=>_x.id===_cur.id),__psLabel.value=_cur.label,__psDesc.value=_cur.description??"",__psRule.value=_cur.rule??"",__psErr.value="",__psOpen.value=!0)}` +
-        `function __psCancel(){__psOpen.value=!1,__psErr.value=""}` +
-        `function __psSave(){const _lb=__psLabel.value.trim(),_rl=__psRule.value.trim(),_ds=__psDesc.value.trim();if(!_lb){__psErr.value="请填写风格名称";return}if(!_rl&&__psEditId.value!=="universal"){__psErr.value="请填写分镜提示词内容";return}const _list=[...${k}.nai.comicCustomPanelStyles??[]];if(__psEditId.value){const _i=_list.findIndex(_y=>_y.id===__psEditId.value),_item={id:__psEditId.value,label:_lb,description:_ds||"自定义分镜风格",rule:_rl};_i>=0?_list[_i]=_item:_list.push(_item);${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=__psEditId.value}else{const _nid="custom_"+Date.now();_list.push({id:_nid,label:_lb,description:_ds||"自定义分镜风格",rule:_rl}),${k}.nai.comicCustomPanelStyles=_list,${k}.nai.comicPanelStyle=_nid}__psOpen.value=!1,__psErr.value=""}` +
-        `function __psDelete(){if(!__psIsCustom.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),${k}.nai.comicPanelStyle=${Ga}[0].id,__psOpen.value=!1,__psErr.value=""}` +
-        `function __psResetBuiltin(){if(!__psIsBuiltinEdited.value)return;${k}.nai.comicCustomPanelStyles=(${k}.nai.comicCustomPanelStyles??[]).filter(_y=>_y.id!==${tt}.value),__psOpen.value=!1,__psErr.value=""}const __bbiPsVoid=void 0`
-      );
-    },
-    "NaiPanel setup custom & built-in panel styles CRUD",
-    "comicPanelStyle??\"eromanga\""
-  );
-
-  // C6. NaiPanel render: inject edit button for ALL styles (built-in + custom), plus delete (custom) or reset (edited built-in)
-  code = replaceOnce(
-    code,
-    /(?<m>[\w$]+)\.value\?\((?<w>[\w$]+)\(\),(?<s>[\w$]+)\("div",(?<i4>[\w$]+),\[(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<c>[\w$]+)\("span",\{class:"bbi-field-label"\},"附加分镜风格",-1\)\),[\s\S]*?\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<o4>[\w$]+),(?<R>[\w$]+)\([\w$]+\.value\.description\),1\)\):(?<K>[\w$]+)\("",!0\),\k<m>\.value\?\(\k<w>\(\),\k<s>\("p",(?<r4>[\w$]+)," 分镜风格决定画格怎么排、重点放在哪。「仅通用规则」让模型按事件安排。已有图片需先重写提示词再重画，才会用新风格。 "\)\):\k<K>\("",!0\),/,
-    (match, ...args) => {
-      const { m, w, s, c, R, K } = args.at(-1);
-      const customUi =
-        `${m}.value?(${w}(),${s}("div",{key:"bbi-ps-actions",style:"display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px"},[` +
-        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartNew},"新建自定义风格"),` +
-        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psStartEdit},"编辑当前风格"),` +
-        `__psIsCustom.value?(${w}(),${s}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psDelete},"删除当前风格")):${K}("",!0),` +
-        `__psIsBuiltinEdited.value?(${w}(),${s}("button",{key:1,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__psResetBuiltin},"恢复默认")):${K}("",!0)` +
-        `])):${K}("",!0),` +
-        `${m}.value&&__psOpen.value?(${w}(),${s}("div",{key:"bbi-ps-editor",style:"padding:10px;border:1px solid var(--bbi-border, rgba(128,128,128,.3));border-radius:8px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;background:var(--bbi-surface-2, transparent)"},[` +
-        `${c}("div",{class:"bbi-field-label"},${R}(__psEditId.value?(__psEditBuiltin.value?"编辑内置分镜风格":"编辑自定义分镜风格"):"新建自定义分镜风格"),1),` +
-        `${c}("input",{class:"bbi-input",type:"text",placeholder:"风格名称（如：日式日常恋爱）",value:__psLabel.value,onInput:_ev=>{__psLabel.value=_ev.target.value}},null,40,["value"]),` +
-        `${c}("input",{class:"bbi-input",type:"text",placeholder:"简短说明（可选，显示在下拉框下方）",value:__psDesc.value,onInput:_ev=>{__psDesc.value=_ev.target.value}},null,40,["value"]),` +
-        `${c}("textarea",{class:"bbi-input",rows:5,style:"min-height:96px;resize:vertical",placeholder:"分镜提示词规则（仿照内置风格写明画格节奏、边框、景别偏好及英文画格描述示例）",value:__psRule.value,onInput:_ev=>{__psRule.value=_ev.target.value}},null,40,["value"]),` +
-        `__psErr.value?(${w}(),${s}("p",{key:0,class:"bbi-field-hint",style:"color:var(--bbi-danger, #d32f2f);margin:0"},${R}(__psErr.value),1)):${K}("",!0),` +
-        `${c}("div",{style:"display:flex;gap:8px;justify-content:flex-end"},[` +
-        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__psCancel},"取消"),` +
-        `${c}("button",{type:"button",class:"bbi-btn bbi-btn-primary bbi-btn-sm",onClick:__psSave},"保存并切换")` +
-        `])` +
-        `])):${K}("",!0),`;
-      return `${match}${customUi}`;
-    },
-    "Vue UI custom & built-in panel styles editor",
-    "附加分镜风格"
-  );
-
-  return code;
-}
-
-export function applyDetailsStateCapturePatch(code) {
-  // D1. Upgrade Hn(e, t) to capture <details><summary>状态与衣着</summary> & <details><summary>角色空间状态</summary>
-  // blocks by character offset, attach active state to each P# segment, and append grouped index to promptText.
-  code = replaceOnce(
-    code,
-    /function (?<hn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{const (?<n>[\w$]+)=String\(\k<e>\?\?""\),(?<s>[\w$]+)=(?<cf>[\w$]+)\(\[\.\.\.(?<iv>[\w$]+)\(\k<n>,\k<t>\),\.\.\.(?<ss>[\w$]+)\(\k<n>,new RegExp\((?<vr>[\w$]+),"g"\)\)\]\),(?<i>[\w$]+)=(?<hfn>[\w$]+)\(\k<n>\)\.map\((?<o>[\w$]+)=>\(\{sourceLine:\k<o>\.index,text:(?<mfn>[\w$]+)\(\k<n>,\k<o>,\k<s>\)\}\)\)\.filter\(\k<o>=>!!\k<o>\.text\)\.map\(\(\k<o>,(?<r>[\w$]+)\)=>\(\{id:`P\$\{\k<r>\+1\}`,\.\.\.\k<o>\}\)\);return\{promptText:\k<i>\.map\(\k<o>=>`\$\{\k<o>\.text\} ⟦\$\{\k<o>\.id\}⟧`\)\.join\(`\n\n`\),segments:\k<i>\}\}/,
-    (...args) => {
-      const { hn, e, t, n, s, cf, iv, ss, vr, i, hfn, o, mfn, r } = args.at(-1);
-      return (
-        `function __bbiExtractDetailsStates(_raw){` +
-        `const _out=[],_re=/<details\\b[^>]*>[\\s\\S]*?<summary\\b[^>]*>([\\s\\S]*?)<\\/summary>([\\s\\S]*?)<\\/details>/gi;` +
-        `for(const _m of _raw.matchAll(_re)){` +
-        `const _sum=_m[1].replace(/<[^>]+>/g,"").trim();` +
-        `const _k=_sum.includes("状态与衣着")?"clothing":_sum.includes("角色空间状态")?"spatial":"";` +
-        `if(!_k)continue;` +
-        `const _txt=_m[2].replace(/<br\\s*\\/?>/gi,"\\n").replace(/<\\/(?:div|p|li|tr)>/gi,"\\n").replace(/<[^>]+>/g,"").split("\\n").map(_l=>_l.trim()).filter(Boolean).join("\\n");` +
-        `if(_txt)_out.push({kind:_k,start:_m.index,end:_m.index+_m[0].length,text:_txt})}` +
-        `return _out}` +
-        `function __bbiFormatStateIndex(_segs){` +
-        `const _groups=[];` +
-        `for(const _sg of _segs){` +
-        `const _c=_sg._stateClothing||"",_sp=_sg._stateSpatial||"";` +
-        `if(!_c&&!_sp)continue;` +
-        `const _prev=_groups[_groups.length-1];` +
-        `if(_prev&&_prev.c===_c&&_prev.sp===_sp)_prev.ids.push(_sg.id);` +
-        `else _groups.push({ids:[_sg.id],c:_c,sp:_sp})}` +
-        `if(!_groups.length)return"";` +
-        `const _lines=["【已捕获的正文状态与空间分段索引（为对应段落场景生图前必须复述）】"];` +
-        `for(const _g of _groups){` +
-        `const _rng=_g.ids.length>1?_g.ids[0]+"～"+_g.ids[_g.ids.length-1]:_g.ids[0];` +
-        `_lines.push("- 适用段落 "+_rng+"：");` +
-        `if(_g.c)_lines.push("  · 状态与衣着："+_g.c.replace(/\\n+/g," / "));` +
-        `if(_g.sp)_lines.push("  · 角色空间状态："+_g.sp.replace(/\\n+/g," / "))}` +
-        `return _lines.join("\\n")}` +
-        `function ${hn}(${e},${t}){` +
-        `const ${n}=String(${e}??""),_det=__bbiExtractDetailsStates(${n}),` +
-        `${s}=${cf}([...${iv}(${n},${t}),...${ss}(${n},new RegExp(${vr},"g")),..._det.map(_b=>({start:_b.start,end:_b.end}))]),` +
-        `${i}=${hfn}(${n}).map(${o}=>{` +
-        `const _tx=${mfn}(${n},${o},${s});if(!_tx)return null;` +
-        `let _c="",_sp="";` +
-        `for(const _b of _det){if(_b.end<=${o}.start){if(_b.kind==="clothing")_c=_b.text;else if(_b.kind==="spatial")_sp=_b.text}}` +
-        `return{sourceLine:${o}.index,text:_tx,..._c?{_stateClothing:_c}:{},..._sp?{_stateSpatial:_sp}:{}}` +
-        `}).filter(Boolean).map((${o},${r})=>({id:\`P\${${r}+1}\`,...${o}}));` +
-        `const _base=${i}.map(${o}=>\`\${${o}.text} ⟦\${${o}.id}⟧\`).join(\`\\n\\n\`),_idx=__bbiFormatStateIndex(${i});` +
-        `return{promptText:_idx?_base+\`\\n\\n\`+_idx:_base,segments:${i}}}`
-      );
-    },
-    "Hn() capture <details> 状态与衣着 / 角色空间状态",
-    "⟦${"
-  );
-
-  // D2. Streaming/marker batch builder: append __bbiFormatStateIndex(r) to batch promptText
-  code = replaceOnce(
-    code,
-    /const (?<a>[\w$]+)=\{\s*segments:(?<r>[\w$]+),promptText:\k<r>\.map\((?<c>[\w$]+)=>`\$\{\k<c>\.text\} ⟦\$\{\k<c>\.id\}⟧`\)\.join\(`\n\n`\)\}/,
-    (...args) => {
-      const { a, r, c } = args.at(-1);
-      return `const _bIdx=__bbiFormatStateIndex(${r}),_bTxt=${r}.map(${c}=>\`\${${c}.text} ⟦\${${c}.id}⟧\`).join(\`\\n\\n\`),${a}={segments:${r},promptText:_bIdx?_bTxt+\`\\n\\n\`+_bIdx:_bTxt}`;
-    },
-    "Streaming batch promptText state index",
-    "本批有"
-  );
-
-  return code;
-}
-
-
-export function applyTopSystemPromptPatch(code) {
-  // T1. Add global helpers + default autoTag fields (topSystemPrompts, activeTopSystemPromptId)
-  code = replaceOnce(
-    code,
-    /prompts:\{jailbreak:"",naiSpec:"",naiV5Spec:"",comfySpec:"",comfyThinking:"",naiThinking:"",naiV5Thinking:""\}\}/,
-    (match) => `topSystemPrompts:[],activeTopSystemPromptId:"",${match}`,
-    "Default autoTag topSystemPrompts fields",
-    'prompts:{jailbreak:""'
-  );
-
-  // T2. Define __bbiNormTopSystemPrompts & __bbiGetActiveTopSystemPrompt right before config normalization of prompts
-  code = replaceOnce(
-    code,
-    /(?<batch>streamAnalysisBatchSize:[\w$]+\((?<r>[\w$]+)\.streamAnalysisBatchSize\),)prompts:\(\(\)=>\{/,
-    (...args) => {
-      const { batch, r } = args.at(-1);
-      return (
-        `${batch}` +
-        `topSystemPrompts:(Array.isArray(${r}.topSystemPrompts)?(()=>{const _s=new Set,_o=[];for(const _x of ${r}.topSystemPrompts){if(!_x||typeof _x!="object")continue;const _id=typeof _x.id=="string"?_x.id.trim():"",_nm=typeof _x.name=="string"?_x.name.trim():"",_ct=typeof _x.content=="string"?_x.content:"";if(!_id||!_nm||_s.has(_id))continue;_s.add(_id),_o.push({id:_id,name:_nm,content:_ct})}return _o})():[]),` +
-        `activeTopSystemPromptId:typeof ${r}.activeTopSystemPromptId=="string"?${r}.activeTopSystemPromptId.trim():"",` +
-        `prompts:(()=>{`
-      );
-    },
-    "Normalize autoTag topSystemPrompts & activeTopSystemPromptId",
-    "streamAnalysisBatchSize:"
-  );
-
-  // T3. Inject active top system prompt as the VERY FIRST role:"system" message (before jailbreak)
-  code = replaceOnce(
-    code,
-    /(?<se>[\w$]+)=\[\],(?<we>[\w$]+)=\((?<n>[\w$]+)\.prompts\?\.jailbreak\?\?""\)\.trim\(\)\|\|(?<xg>[\w$]+);\k<se>\.push\(\{role:"system",content:\k<we>\}\),/,
-    (...args) => {
-      const { se, we, n, xg } = args.at(-1);
-      return (
-        `${se}=[];` +
-        `const __bbiTopSys=(()=>{const _id=(${n}.activeTopSystemPromptId??"").trim(),_list=Array.isArray(${n}.topSystemPrompts)?${n}.topSystemPrompts:[];if(!_id)return"";const _hit=_list.find(_x=>_x&&_x.id===_id);return typeof _hit?.content=="string"?_hit.content.trim():""})();` +
-        `__bbiTopSys&&${se}.push({role:"system",content:__bbiTopSys});` +
-        `const ${we}=(${n}.prompts?.jailbreak??"").trim()||${xg};${se}.push({role:"system",content:${we}}),`
-      );
-    },
-    "Inject topSystemPrompt at top of LLM system messages",
-    "prompts?.jailbreak"
-  );
-
-  // T4. Settings setup: wire reactive state & preset CRUD right after custom prompt modal refs
-  // Capture computed fn (ne) and ref fn (ee) and settings store (k) from Settings setup
-  const settingsSetupRef = code.match(
-    /__name:"index",setup\([^)]*\)\{const [\w$]+=\[\{value:"auto",label:"自动"\}[\s\S]{0,300}?(?<ne>[\w$]+)\(\{get:\(\)=>/
-  );
-  if (!settingsSetupRef?.groups?.ne) {
-    throw new Error('[patch-comic] Failed to capture computed() in Settings setup');
-  }
-  const neFn = settingsSetupRef.groups.ne;
-
-  code = replaceOnce(
-    code,
-    /(?<N>[\w$]+)=(?<ee>[\w$]+)\(null\),(?<W>[\w$]+)=\k<ee>\(""\),(?<Y>[\w$]+)=\k<ee>\(null\);function (?<X>[\w$]+)\((?<I>[\w$]+)\)\{return (?<k>[\w$]+)\.autoTag\.prompts\[\k<I>\]\.trim\(\)\.length>0\}/,
-    (match, ...args) => {
-      const { ee, k } = args.at(-1);
-      return (
-        `${match}` +
-        `const __tspList=${neFn}(()=>Array.isArray(${k}.autoTag.topSystemPrompts)?${k}.autoTag.topSystemPrompts:[]),` +
-        `__tspOpts=${neFn}(()=>[{value:"",label:"不使用（留空）"},...__tspList.value.map(_x=>({value:_x.id,label:_x.name}))]),` +
-        `__tspSel=${neFn}({get:()=>{const _id=${k}.autoTag.activeTopSystemPromptId??"";return __tspList.value.some(_x=>_x.id===_id)?_id:""},set:_v=>{${k}.autoTag.activeTopSystemPromptId=_v;const _hit=__tspList.value.find(_x=>_x.id===_v);if(_hit){__tspName.value=_hit.name,__tspBody.value=_hit.content}else{__tspName.value="",__tspBody.value=""}__tspMsg.value=""}}),` +
-        `__tspInitHit=__tspList.value.find(_x=>_x.id===(${k}.autoTag.activeTopSystemPromptId??"")),` +
-        `__tspName=${ee}(__tspInitHit?.name??""),__tspBody=${ee}(__tspInitHit?.content??""),__tspMsg=${ee}("");` +
-        `function __tspNew(){${k}.autoTag.activeTopSystemPromptId="",__tspName.value="",__tspBody.value="",__tspMsg.value="已切换到新建空白方案，填写后点击「保存方案」即可生效。"}` +
-        `function __tspSave(_asNew=!1){const _nm=__tspName.value.trim(),_ct=__tspBody.value;if(!_nm){__tspMsg.value="请先填写方案名称";return}const _arr=[...__tspList.value],_curId=_asNew?"":__tspSel.value;if(_curId){const _idx=_arr.findIndex(_x=>_x.id===_curId);if(_idx>=0)_arr[_idx]={id:_curId,name:_nm,content:_ct};${k}.autoTag.topSystemPrompts=_arr,${k}.autoTag.activeTopSystemPromptId=_curId,__tspMsg.value="已保存方案「"+_nm+"」"}else{const _nid="tsp_"+Date.now();_arr.push({id:_nid,name:_nm,content:_ct}),${k}.autoTag.topSystemPrompts=_arr,${k}.autoTag.activeTopSystemPromptId=_nid,__tspMsg.value="已新建并启用方案「"+_nm+"」"}}` +
-        `function __tspDel(){const _curId=__tspSel.value;if(!_curId)return;${k}.autoTag.topSystemPrompts=__tspList.value.filter(_x=>_x.id!==_curId),${k}.autoTag.activeTopSystemPromptId="",__tspName.value="",__tspBody.value="",__tspMsg.value="已删除该方案并切回不使用"}`
-      );
-    },
-    "Settings setup topSystemPrompt CRUD",
-    "autoTag.prompts["
-  );
-
-  // T5. Settings render: capture Select component (St) from 基本设置, then inject 置顶系统提示词 section right before 自定义提示词
-  const selectMatch = code.match(
-    /title:"基本设置",open:!1\},\{default:[\w$]+\(\(\)=>\[[\w$]+\("div",[\w$]+,\[[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+\("span",\{class:"bbi-field-label"\},"主题",-1\)\),[\w$]+\((?<St>[\w$]+),\{modelValue:/
-  );
-  if (!selectMatch?.groups?.St) {
-    throw new Error('[patch-comic] Failed to capture Select component in Settings render');
-  }
-  const StComp = selectMatch.groups.St;
-
-  code = replaceOnce(
-    code,
-    /(?<D>[\w$]+)\((?<At>[\w$]+),\{title:"自定义提示词",open:!1\},\{default:(?<Ve>[\w$]+)\(\(\)=>\[(?<u>[\w$]+)\("ul",[\w$]+,\[\((?<op>[\w$]+)\(\),(?<bl>[\w$]+)\([\w$]+,null,[\w$]+\([\w$]+,[\w$]+=>\k<u>\("li",[\s\S]*?(?<R>[\w$]+)\([\w$]+\.label\)/,
-    (match, ...args) => {
-      const { D, At, Ve, u, op, bl, R } = args.at(-1);
-      // Also find createCommentVNode helper (Z) in Settings render by checking nearby `:Z("",!0)` or use `null` safely via ternary
-      const topSection =
-        `${D}(${At},{title:"置顶系统提示词",open:!1},{default:${Ve}(()=>[` +
-        `${u}("p",{class:"bbi-field-hint"},"生图分析时，当前选中方案的内容会作为第一条 system 消息放置在最上方（位于破限词与所有规范之前）。支持保存多套方案并随时切换；选择「不使用」则不注入。"),` +
-        `${u}("div",{class:"bbi-select-row"},[` +
-        `${u}("span",{class:"bbi-field-label"},"当前方案"),` +
-        `${D}(${StComp},{modelValue:__tspSel.value,"onUpdate:modelValue":_v=>{__tspSel.value=_v},options:__tspOpts.value,"aria-label":"置顶系统提示词方案"},null,8,["modelValue","options"])` +
-        `]),` +
-        `${u}("div",{style:"display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"},[` +
-        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:__tspNew},"新建方案"),` +
-        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-primary bbi-btn-sm",onClick:()=>__tspSave(!1)},"保存当前方案"),` +
-        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",onClick:()=>__tspSave(!0)},"另存为新方案"),` +
-        `__tspSel.value?(${op}(),${bl}("button",{key:0,type:"button",class:"bbi-btn bbi-btn-danger bbi-btn-sm",onClick:__tspDel},"删除当前方案")):null` +
-        `]),` +
-        `${u}("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:4px"},[` +
-        `${u}("input",{class:"bbi-input",type:"text",placeholder:"方案名称（如：通用置顶规则 / 日漫强化）",value:__tspName.value,onInput:_ev=>{__tspName.value=_ev.target.value}},null,40,["value"]),` +
-        `${u}("textarea",{class:"bbi-input",rows:6,style:"min-height:120px;resize:vertical",placeholder:"输入系统提示词内容，生图时将放置在最上方（第一条 system 消息）...",value:__tspBody.value,onInput:_ev=>{__tspBody.value=_ev.target.value}},null,40,["value"])` +
-        `]),` +
-        `__tspMsg.value?(${op}(),${bl}("p",{key:0,class:"bbi-field-hint",style:"margin-top:6px"},${R}(__tspMsg.value),1)):null` +
-        `])}),`;
-      return `${topSection}${match}`;
-    },
-    "Settings render 置顶系统提示词 section",
-    '"自定义提示词"'
-  );
-
-  return code;
-}
-
 function main() {
+  console.log("[patch-comic] version: v6");
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
   }
@@ -479,7 +153,7 @@ function main() {
   code = replaceOnce(
     code,
     /comicPanelStyle:"eromanga",comicGutter:"bleed",comicAntiPossession:!1,/,
-    'comicCustomPanelStyles:__bbiNormCustomPanelStyles(void 0),comicPanelStyle:"eromanga",comicGutter:"bleed",comicDialogue:!0,comicColorMode:"color",comicAntiPossession:!1,',
+    'comicPanelStyle:"eromanga",comicGutter:"bleed",comicDialogue:!0,comicColorMode:"color",comicAntiPossession:!1,',
     "Default NAI settings",
     'comicPanelStyle:"eromanga"'
   );
@@ -493,6 +167,46 @@ function main() {
     },
     "Settings normalization/migration",
     "comicAntiPossession:typeof"
+  );
+
+  // 6b. Default autoTag.minTokens + settings normalization/migration
+  code = replaceOnce(
+    code,
+    /autoTag:\{enabled:!0,contextMessages:2,minImages:0,maxImages:2,retryCount:1,/,
+    "autoTag:{enabled:!0,contextMessages:2,minImages:0,maxImages:2,retryCount:1,minTokens:0,",
+    "Default autoTag.minTokens setting",
+    "autoTag:{enabled:!0"
+  );
+
+  code = replaceOnce(
+    code,
+    /retryCount:typeof (?<r>[\w$]+)\.retryCount=="number"&&Number\.isFinite\(\k<r>\.retryCount\)\?Math\.min\(5,Math\.max\(0,Math\.floor\(\k<r>\.retryCount\)\)\):(?<t>[\w$]+)\.autoTag\.retryCount,/,
+    (match, ...args) => {
+      const { r, t } = args.at(-1);
+      return `${match}minTokens:typeof ${r}.minTokens=="number"&&Number.isFinite(${r}.minTokens)?Math.max(0,Math.floor(${r}.minTokens)):${t}.autoTag.minTokens,`;
+    },
+    "autoTag.minTokens normalization/migration",
+    "retryCount:typeof"
+  );
+
+  // 6c. Runtime token threshold check in pc(e, t) — skips autoTag when reply tokens <= minTokens (manual unaffected)
+  code = replaceOnce(
+    code,
+    /async function (?<pc>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)=\{\}\)\{const (?<n>[\w$]+)=(?<de>[\w$]+)\(\);if\((?<log>[\w$]+)\("runForFloor:enter",[\s\S]*?autoTagEnabled:(?<k>[\w$]+)\.autoTag\.enabled[\s\S]*?const (?<s>[\w$]+)=\k<n>\.chat\[\k<e>\][\s\S]*?const (?<d>[\w$]+)=\k<t>\.replace\|\|[\w$]+\?[\w$]+\([\w$]+\):[\w$]+;if\(!\k<d>\.trim\(\)\)\{(?<dn>[\w$]+)\(\k<e>,"empty-source",\k<t>\.manual,"[^"]+"\);return\}/,
+    (match, ...args) => {
+      const { e, t, n, log, k, s, d } = args.at(-1);
+      const tokenGuard =
+        `if(!${t}.manual&&(${k}.autoTag.minTokens??0)>0){` +
+        `let _tk=null;` +
+        `try{if(typeof ${n}.getTokenCountAsync=="function"){const _res=await ${n}.getTokenCountAsync(${d});if(typeof _res=="number"&&Number.isFinite(_res))_tk=_res}}catch(_e){}` +
+        `if(_tk===null&&typeof ${s}.extra?.token_count=="number"&&Number.isFinite(${s}.extra.token_count))_tk=${s}.extra.token_count;` +
+        `if(_tk===null)_tk=Math.ceil(${d}.replace(/[\\u4e00-\\u9fff\\u3040-\\u30ff]/g,"aa").length/3);` +
+        `if(_tk<=${k}.autoTag.minTokens){${log}("runForFloor:skip",{floor:${e},reason:"below-min-tokens",tokens:_tk,minTokens:${k}.autoTag.minTokens});console.info(\`[柏宝绘] 第 \${${e}} 楼回复仅 \${_tk} tokens（未超过阈值 \${${k}.autoTag.minTokens}），跳过自动生成 tag\`);return}` +
+        `}`;
+      return `${match}${tokenGuard}`;
+    },
+    "Runtime autoTag.minTokens threshold guard",
+    '"empty-source"'
   );
 
   // 7. ex(e) (Section 5 comic style/gutter/color rules) — 动态捕获数组变量 i 和配置参数 e
@@ -519,7 +233,7 @@ function main() {
         `.replace("禁止换行、禁止 <image> 包装、禁止 @page/@panel/@character 等任何标记。","禁止 <image> 包装、禁止 @page/@panel/@character 等旧标记；仅含旁白/拟音/画外对白时在最末尾换行写 \\nText: 原文。")` +
         `+\`\n\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)};` +
         `}` +
-        `${r}+="\\n\\n"+${JSON.stringify(STATE_SPATIAL_REF_RULE)};const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
+        `const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
       );
     },
     "K$ dynamic dialogue injection & extra rules wording",
@@ -532,7 +246,7 @@ function main() {
     /function (?<yfn>[\w$]+)\((?<params>[^)]*)\)\{if\((?<i>[\w$]+)\.backend==="nai"\)\{if\((?<rd>[\w$]+)\((?<rdArgs>[^)]+)\)\)return (?<s>[\w$]+)==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
     (...args) => {
       const { yfn, params, i, rd, rdArgs, s, jfn, nx } = args.at(-1);
-      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};const _d=${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c;return _d+\`\n\`+${JSON.stringify(STATE_SPATIAL_THINKING)}}`;
+      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};return ${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c}`;
     },
     "Y$ dynamic dialogue thinking checklist",
     '==="fixed-markers"?'
@@ -548,7 +262,7 @@ function main() {
       return (
         `,${t}.comicDialogue!==!1?${jg}.replace("只用画面讲故事。对白情绪用动作与表情表达，省略文字、气泡、旁白和拟音。",${JSON.stringify(DIALOGUE_CONTRACT)})+\`\\n\\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)}:${jg},${f},${mid},` +
         `${t}.comicColorMode==="monochrome"?${JSON.stringify(MONO_SIMPLE_COLOR_RULE)}:"【色彩】full color，保留本镜头已确认的发色、瞳色与服装主色，包含正文明确的临时变化。"];` +
-        `${h}.push(${JSON.stringify(STATE_SPATIAL_REF_RULE)});return ${t}.comicExtraRules?.trim()&&${h}.push(\`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应与当前对白设置。`
+        `return ${t}.comicExtraRules?.trim()&&${h}.push(\`【用户附加规则】以下内容原样保留，画面要求优先于默认取舍，但不改变JSON格式、标记对应与当前对白设置。`
       );
     },
     "q$ simple mode dynamic dialogue + monochrome",
@@ -586,17 +300,30 @@ function main() {
     "减弱同人角色带入的原作画风"
   );
 
+  // 12b. Vue UI: inject「自动触发最小 Token 数」number input right after「提示词分析重试次数」in「自动生成 tag」section
+  code = replaceOnce(
+    code,
+    /(?<u>[\w$]+)\("label",[\w$]+,\[(?<b>[\w$]+)\[\d+\]\|\|\(\k<b>\[\d+\]=\k<u>\("span",\{class:"bbi-field-label"\},"提示词分析重试次数",-1\)\),(?<we>[\w$]+)\(\k<u>\("input",\{"onUpdate:modelValue":\k<b>\[\d+\]\|\|\(\k<b>\[\d+\]=(?<B>[\w$]+)=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.autoTag\.retryCount=\k<B>\),class:"bbi-input bbi-num",type:"number",min:"0",max:"5",step:"1",onChange:[\w$]+\},null,544\),\[\[(?<Ie>[\w$]+),\k<j>\(\k<k>\)\.autoTag\.retryCount,void 0,\{number:!0\}\]\]\)\]\),\k<b>\[\d+\]\|\|\(\k<b>\[\d+\]=\k<u>\("p",\{class:"bbi-field-hint"\},"提示词请求失败或返回格式有误时，最多再试几次。填 0 就只试一次。",-1\)\)/,
+    (match, ...args) => {
+      const { u, we, B, j, k, Ie } = args.at(-1);
+      const clampExpr = `(()=>{const _v=Number(${j}(${k}).autoTag.minTokens);${j}(${k}).autoTag.minTokens=Number.isFinite(_v)&&_v>0?Math.floor(_v):0})()`;
+      const minTokenUi =
+        `,${u}("label",{key:"bbi-autotag-min-tokens",class:"bbi-num-row"},[` +
+        `${u}("span",{class:"bbi-field-label"},"自动触发最小 Token 数"),` +
+        `${we}(${u}("input",{"onUpdate:modelValue":${B}=>${j}(${k}).autoTag.minTokens=${B},class:"bbi-input bbi-num",type:"number",min:"0",step:"10",onChange:()=>${clampExpr},onBlur:()=>${clampExpr}},null,512),[[${Ie},${j}(${k}).autoTag.minTokens,void 0,{number:!0}]])` +
+        `]),` +
+        `${u}("p",{key:"bbi-autotag-min-tokens-hint",class:"bbi-field-hint"},"当生成的 AI 回复不超过此 Token 数时，不触发自动生成 tag（手动生成不受限制）。填 0 表示不限制。")`;
+      return `${match}${minTokenUi}`;
+    },
+    "Vue UI autoTag.minTokens number input",
+    "提示词分析重试次数"
+  );
+
   // 13. Update comicMode UI hint text (optional soft replacement)
   code = code.replace(
     "插件分开传入页面布局和各格人物，用动作与表情表现剧情，画面不加对白。",
     "插件分开传入页面布局和各格人物，支持切换中文对白气泡及全彩/黑白漫画模式。"
   );
-
-
-  // 13b. Custom Panel Styles & <details> State/Spatial Capture
-  code = applyCustomPanelStylesPatch(code);
-  code = applyDetailsStateCapturePatch(code);
-  code = applyTopSystemPromptPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -616,6 +343,9 @@ function main() {
   const assertions = [
     ["comicDialogue default", code.includes("comicDialogue:!0")],
     ["comicColorMode default", code.includes('comicColorMode:"color"')],
+    ["autoTag.minTokens default", code.includes("minTokens:0")],
+    ["Runtime minTokens guard", code.includes('"below-min-tokens"')],
+    ["UI minTokens input", code.includes("自动触发最小 Token 数")],
     ["Dialogue contract embedded", code.includes("【文字、对白与气泡演出契约（简体中文）】")],
     ["Monochrome rule embedded", code.includes("色彩与光影(黑白漫画脱色)")],
     ["UI dialogue switch", code.includes("漫画对白气泡")],
@@ -623,13 +353,7 @@ function main() {
     ["Runtime conditional char_caption strip", code.includes(".comicDialogue===!1")],
     ["Runtime quality no text filter", code.includes("!/^no\\s+text$/i.test(_x)")],
     ["Runtime negative text exclusion", code.includes('"text","speech bubble","thought bubble"')],
-    ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
-    ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
-    ["Custom panel styles default template", code.includes("custom_romcom_daily")],
-    ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
-    ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
-    ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
-    ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")]
+    ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
@@ -647,7 +371,7 @@ function main() {
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
     }
-    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述，以及置顶系统提示词多方案输入框。";
+    const patchNote = "自动补丁：新增「漫画对白气泡」开关、「漫画色彩模式」（全彩/黑白网点脱色）以及自动生成 tag 的「最小 Token 数」阈值设置。";
     const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
     if (!notes.includes(patchNote)) {
       mf.release_notes = [patchNote, ...notes];
@@ -657,7 +381,4 @@ function main() {
   }
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
-if (isDirectRun) {
-  main();
-}
+main();
