@@ -605,6 +605,229 @@ export function applyMinTriggerTokensPatch(code) {
   return code;
 }
 
+
+const EASTER_EGG_ON_RULE = [
+  "【彩蛋页功能（已开启）】",
+  "本次在设定的生图数量之外，必须在正文末尾（position 填最后一个有效正文 P 编号）额外输出 1 页独立的彩蛋页（总张数允许比常规上限多 1 张，不占用正文剧情页名额，也不与正文剧情页合并）。",
+  "该彩蛋页的画面、分镜、人物与对白必须严格遵循附加世界书中的【本轮彩蛋灵感】内容来创作；若本轮世界书资料中未提供【本轮彩蛋灵感】，则跳过彩蛋页仅输出正常正文页。"
+].join("\n");
+
+const EASTER_EGG_OFF_RULE = [
+  "【彩蛋页功能（已关闭）】",
+  "当前彩蛋开关已关闭，严禁生成任何彩蛋页；若上下文或世界书中出现【本轮彩蛋灵感】相关内容，请直接忽略。"
+].join("\n");
+
+export function applyWorldbookWhitelistAndEasterEggPatch(code) {
+  // Capture global settings store name (k) from NaiPanel
+  const storeMatch = code.match(
+    /__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>(?<k>[\w$]+)\.defaultBackend==="nai"\)/
+  );
+  if (!storeMatch?.groups?.k) {
+    throw new Error('[patch-comic] Failed to capture global settings store for worldbook/easter-egg');
+  }
+  const kStore = storeMatch.groups.k;
+
+  // W1. Add includedWorldNames & includedWorldInfoPatterns to excludes default (sv) and normalizer (pv)
+  code = replaceOnce(
+    code,
+    /return\{excludedChars:\[\],excludedWorldNames:\[\],excludedWorldInfoPatterns:\[\],customStripTags:\[\]\}/,
+    'return{excludedChars:[],excludedWorldNames:[],excludedWorldInfoPatterns:[],includedWorldNames:[],includedWorldInfoPatterns:[],customStripTags:[]}',
+    "Default excludes includedWorldNames/Patterns",
+    "excludedWorldNames:[]"
+  );
+
+  code = replaceOnce(
+    code,
+    /excludedWorldInfoPatterns:Array\.isArray\((?<n>[\w$]+)\.excludedWorldInfoPatterns\)\?\k<n>\.excludedWorldInfoPatterns\.filter\((?<s>[\w$]+)=>typeof \k<s>=="string"&&\k<s>\.trim\(\)\.length>0\):(?<t>[\w$]+)\.excludedWorldInfoPatterns,/,
+    (match, ...args) => {
+      const { n, s, t } = args.at(-1);
+      return (
+        `${match}` +
+        `includedWorldNames:Array.isArray(${n}.includedWorldNames)?${n}.includedWorldNames.filter(${s}=>typeof ${s}=="string"&&${s}.trim().length>0):${t}.includedWorldNames,` +
+        `includedWorldInfoPatterns:Array.isArray(${n}.includedWorldInfoPatterns)?${n}.includedWorldInfoPatterns.filter(${s}=>typeof ${s}=="string"&&${s}.trim().length>0):${t}.includedWorldInfoPatterns,`
+      );
+    },
+    "Normalize includedWorldNames/Patterns",
+    "excludedWorldInfoPatterns:Array.isArray"
+  );
+
+  // W2. Replace Vy(e, t) world info filter with WHITELIST mode + Easter Egg entry filter
+  code = replaceOnce(
+    code,
+    /function (?<vy>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{const (?<n>[\w$]+)=\k<e>\.world\?\.trim\(\);if\(\k<n>&&\k<t>\.excludedWorldNames\.includes\(\k<n>\)\)return!0;const (?<s>[\w$]+)=\k<e>\.comment\?\.trim\(\);if\(!\k<s>\)return!1;for\(const (?<i>[\w$]+) of \k<t>\.excludedWorldInfoPatterns\)\{const (?<o>[\w$]+)=\k<i>\.trim\(\);if\(!\k<o>\)continue;let (?<r>[\w$]+)=!1;try\{\k<r>=new RegExp\(\k<o>,"i"\)\.test\(\k<s>\)\}catch\{\k<r>=\k<s>\.toLowerCase\(\)\.includes\(\k<o>\.toLowerCase\(\)\)\}if\(\k<r>\)return!0\}return!1\}/,
+    (...args) => {
+      const { vy, e, t } = args.at(-1);
+      return (
+        `function ${vy}(${e},${t}){` +
+        `const _nm=${e}.world?.trim()??"",_cm=${e}.comment?.trim()??"",_ct=typeof ${e}.content=="string"?${e}.content:"";` +
+        `if(!(${kStore}?.nai?.comicEasterEgg===!0)&&(_cm.includes("本轮彩蛋灵感")||_ct.includes("【本轮彩蛋灵感】")))return!0;` +
+        `const _books=Array.isArray(${t}?.includedWorldNames)?${t}.includedWorldNames:[],` +
+        `_pats=Array.isArray(${t}?.includedWorldInfoPatterns)?${t}.includedWorldInfoPatterns.filter(_p=>typeof _p=="string"&&_p.trim()):[];` +
+        `if(!_books.length&&!_pats.length)return!0;` +
+        `if(_books.length&&(!_nm||!_books.includes(_nm)))return!0;` +
+        `if(_pats.length){if(!_cm)return!0;let _hit=!1;for(const _p of _pats){const _q=_p.trim();if(!_q)continue;try{_hit=new RegExp(_q,"i").test(_cm)}catch{_hit=_cm.toLowerCase().includes(_q.toLowerCase())}if(_hit)break}if(!_hit)return!0}` +
+        `return!1}`
+      );
+    },
+    "World info whitelist + Easter Egg filter in Vy()",
+    "excludedWorldNames.includes"
+  );
+
+  // W3. Redirect Settings setup worldbook handlers from excluded* to included*
+  code = replaceOnce(
+    code,
+    /function (?<fe>[\w$]+)\((?<I>[\w$]+)\)\{return (?<k>[\w$]+)\.excludes\.excludedWorldNames\.includes\(\k<I>\)\}function (?<de>[\w$]+)\(\k<I>\)\{const (?<b>[\w$]+)=\k<k>\.excludes\.excludedWorldNames,(?<B>[\w$]+)=\k<b>\.indexOf\(\k<I>\);\k<B>>=0\?\k<b>\.splice\(\k<B>,1\):\k<b>\.push\(\k<I>\)\}const (?<ue>[\w$]+)=(?<ee>[\w$]+)\(""\);function (?<tt>[\w$]+)\(\)\{const \k<I>=\k<ue>\.value\.trim\(\);if\(!\k<I>\)\{\k<ue>\.value="";return\}\k<k>\.excludes\.excludedWorldInfoPatterns\.includes\(\k<I>\)\|\|\k<k>\.excludes\.excludedWorldInfoPatterns\.push\(\k<I>\),\k<ue>\.value=""\}function (?<bt>[\w$]+)\(\k<I>\)\{const \k<b>=\k<k>\.excludes\.excludedWorldInfoPatterns\.indexOf\(\k<I>\);\k<b>>=0&&\k<k>\.excludes\.excludedWorldInfoPatterns\.splice\(\k<b>,1\)\}/,
+    (...args) => {
+      const { fe, I, k, de, b, B, ue, ee, tt, bt } = args.at(-1);
+      return (
+        `function ${fe}(${I}){return(${k}.excludes.includedWorldNames??=[]).includes(${I})}` +
+        `function ${de}(${I}){const ${b}=(${k}.excludes.includedWorldNames??=[]),${B}=${b}.indexOf(${I});${B}>=0?${b}.splice(${B},1):${b}.push(${I})}` +
+        `const ${ue}=${ee}("");` +
+        `function ${tt}(){const ${I}=${ue}.value.trim();if(!${I}){${ue}.value="";return}(${k}.excludes.includedWorldInfoPatterns??=[]).includes(${I})||${k}.excludes.includedWorldInfoPatterns.push(${I}),${ue}.value=""}` +
+        `function ${bt}(${I}){const ${b}=(${k}.excludes.includedWorldInfoPatterns??=[]).indexOf(${I});${b}>=0&&${k}.excludes.includedWorldInfoPatterns.splice(${b},1)}`
+      );
+    },
+    "Settings setup worldbook whitelist handlers",
+    "excludes.excludedWorldNames.includes"
+  );
+
+  // W4. Update Settings render: 排除世界书内容 -> 附加世界书内容 + bind includedWorldNames / includedWorldInfoPatterns
+  code = replaceOnce(
+    code,
+    /title:"排除世界书内容"/,
+    'title:"附加世界书内容"',
+    "Settings section title 附加世界书内容",
+    "排除世界书内容"
+  );
+  code = replaceOnce(
+    code,
+    /" 从生成 tag 参考的世界书里剔除对画面无用的条目,省 token 也避免干扰。名单与柏宝书共享;仅影响副 API。 "/,
+    '" 只将下方选中的世界书（或匹配条目名规则的激活条目）附加发送给生成 tag 参考，未选中的世界书不会发送。仅影响副 API。 "',
+    "Settings section hint 附加世界书内容",
+    "从生成 tag 参考的世界书里剔除"
+  );
+  code = replaceOnce(
+    code,
+    /"整本排除 · 已选 "/,
+    '"整本附加 · 已选 "',
+    "Settings label 整本附加",
+    "整本排除 · 已选"
+  );
+  code = replaceOnce(
+    code,
+    /"未排除任何世界书,全部激活条目都会进 tag 生成参考。"/,
+    '"未选择任何附加世界书，当前不会发送世界书内容。"',
+    "Settings empty hint 附加世界书",
+    "未排除任何世界书"
+  );
+  code = replaceOnce(
+    code,
+    /"按条目名过滤"/,
+    '"按条目名附加（可选）"',
+    "Settings label 按条目名附加",
+    "按条目名过滤"
+  );
+  code = replaceOnce(
+    code,
+    /"整本排除世界书"/,
+    '"整本附加世界书"',
+    "Settings modal title 整本附加世界书",
+    "整本排除世界书"
+  );
+  code = replaceOnce(
+    code,
+    /" 本 · 已排除 "/,
+    '" 本 · 已附加 "',
+    "Settings modal footer 已附加",
+    "本 · 已排除"
+  );
+  // Replace UI bindings inside Settings render for excludedWorldNames / excludedWorldInfoPatterns
+  const settingsUiIdx = code.indexOf('title:"附加世界书内容"');
+  if (settingsUiIdx < 0) throw new Error('[patch-comic] Settings UI 附加世界书内容 not found');
+  const headPart = code.slice(0, settingsUiIdx);
+  const tailPart = code
+    .slice(settingsUiIdx)
+    .replaceAll(".excludes.excludedWorldNames", ".excludes.includedWorldNames")
+    .replaceAll(".excludes.excludedWorldInfoPatterns", ".excludes.includedWorldInfoPatterns");
+  code = headPart + tailPart;
+  console.log("OK [Settings UI bindings switched to includedWorldNames/Patterns]");
+
+  // E1. Default NAI config & normalizer: add comicEasterEgg: !1
+  code = replaceOnce(
+    code,
+    /comicColorMode:"color",comicAntiPossession:!1,/,
+    'comicColorMode:"color",comicEasterEgg:!1,comicAntiPossession:!1,',
+    "Default NAI comicEasterEgg",
+    'comicColorMode:"color"'
+  );
+
+  code = replaceOnce(
+    code,
+    /comicColorMode:(?<i>[\w$]+)\.comicColorMode==="monochrome"\?"monochrome":"color",comicAntiPossession:/,
+    (...args) => {
+      const { i } = args.at(-1);
+      return `comicColorMode:${i}.comicColorMode==="monochrome"?"monochrome":"color",comicEasterEgg:typeof ${i}.comicEasterEgg=="boolean"?${i}.comicEasterEgg:!1,comicAntiPossession:`;
+    },
+    "Normalize NAI comicEasterEgg",
+    'comicColorMode==="monochrome"'
+  );
+
+  // E2. Allow +1 maxImages in lo() when comicEasterEgg is ON (whole-message generation)
+  code = replaceOnce(
+    code,
+    /(?<lo>[\w$]+)\((?<ue>[\w$]+),(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:(?<M>[\w$]+)\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:\k<M>\.maxImages,/,
+    (...args) => {
+      const { lo, ue, p, h, M } = args.at(-1);
+      return `${lo}(${ue},${p}.segments,${h}?0:${M}.minImages,${h}?Number.MAX_SAFE_INTEGER:(${M}.maxImages+(${kStore}.defaultBackend==="nai"&&${kStore}.nai.comicEasterEgg===!0?1:0)),`;
+    },
+    "Allow +1 maxImages in lo() for Easter Egg page",
+    "Number.MAX_SAFE_INTEGER:"
+  );
+
+  // E3. Inject Easter Egg ON/OFF prompt rules into K$ (standard/fast) & q$ (simple)
+  code = replaceOnce(
+    code,
+    /(?<r>[\w$]+)\+="\\n\\n"\+"【正文状态与空间分段捕捉/,
+    (match, ...args) => {
+      const { r } = args.at(-1);
+      return `${r}+="\\n\\n"+(${kStore}.nai.comicEasterEgg===!0?${JSON.stringify(EASTER_EGG_ON_RULE)}:${JSON.stringify(EASTER_EGG_OFF_RULE)});${match}`;
+    },
+    "Inject Easter Egg rule in K$",
+    "【正文状态与空间分段捕捉"
+  );
+
+  code = replaceOnce(
+    code,
+    /(?<h>[\w$]+)\.push\("【正文状态与空间分段捕捉/,
+    (match, ...args) => {
+      const { h } = args.at(-1);
+      return `${h}.push(${kStore}.nai.comicEasterEgg===!0?${JSON.stringify(EASTER_EGG_ON_RULE)}:${JSON.stringify(EASTER_EGG_OFF_RULE)});${match}`;
+    },
+    "Inject Easter Egg rule in q$",
+    "【正文状态与空间分段捕捉"
+  );
+
+  // E4. UI in「默认参数」menu (NaiPanel): add 彩蛋功能 switch right after「插图提示词附加英文描述」
+  code = replaceOnce(
+    code,
+    /title:"默认参数",open:!1\},\{default:(?<Ve>[\w$]+)\(\(\)=>\[(?<u>[\w$]+)\("div",[\s\S]*?"插图提示词附加英文描述",-1\)\),[\w$]+\(\k<u>\("input",\{"onUpdate:modelValue":[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.naturalLanguage=[\w$]+\),type:"checkbox",class:"bbi-checkbox"\},null,512\),\[\[[\w$]+,\k<j>\(\k<k>\)\.nai\.naturalLanguage\]\]\)\]\),/,
+    (match, ...args) => {
+      const { u, j, k } = args.at(-1);
+      const eeUi =
+        `${u}("label",{key:"bbi-comic-easter-egg",class:"bbi-switch-row"},[` +
+        `${u}("span",{class:"bbi-field-label"},"彩蛋功能"),` +
+        `${u}("input",{type:"checkbox",class:"bbi-checkbox",checked:${j}(${k}).nai.comicEasterEgg===!0,onChange:_ev=>{${j}(${k}).nai.comicEasterEgg=_ev.target.checked}},null,40,["checked"])` +
+        `]),` +
+        `${u}("p",{key:"bbi-comic-easter-egg-hint",class:"bbi-field-hint"},"开启后，在设定的生图数量基础上，在正文末尾额外输出 1 页彩蛋页（内容严格遵循附加世界书中的【本轮彩蛋灵感】）；关闭时自动忽略【本轮彩蛋灵感】。"),`;
+      return `${match}${eeUi}`;
+    },
+    "NaiPanel 默认参数 UI 彩蛋功能 switch",
+    '"默认参数"'
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -810,6 +1033,7 @@ function main() {
   code = applyTopSystemPromptPatch(code);
   code = applyNaiPollingPatch(code);
   code = applyMinTriggerTokensPatch(code);
+  code = applyWorldbookWhitelistAndEasterEggPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -845,7 +1069,9 @@ function main() {
     ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")],
     ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")],
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
-    ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")]
+    ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")],
+    ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
+    ["Easter egg switch & rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【彩蛋页功能（已开启）】")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
