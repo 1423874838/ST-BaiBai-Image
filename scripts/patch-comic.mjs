@@ -932,6 +932,18 @@ export function applyDialogueNewlineFixPatch(code) {
 
 
 export function applyEasterEggRedrawButtonPatch(code) {
+  // R0. Allow easterEggOnly to run even when the floor already has <bbi_image> tags
+  code = replaceOnce(
+    code,
+    /if\((?<su>[\w$]+)\((?<o>[\w$]+)\)&&!(?<t>[\w$]+)\.replace&&!(?<r>[\w$]+)&&!(?<c>[\w$]+)\)\{[\w$]+\([\w$]+,"already-has-image-tag",/,
+    (match, ...args) => {
+      const { t } = args.at(-1);
+      return match.replace(`&&!${args.at(-1).c}){`, `&&!${args.at(-1).c}&&!${t}.easterEggOnly){`);
+    },
+    "Allow easterEggOnly when floor already has image tags",
+    "already-has-image-tag"
+  );
+
   // R1. Skip normal story LLM loop when t.easterEggOnly is true
   code = replaceOnce(
     code,
@@ -1014,7 +1026,7 @@ export function applyEasterEggRedrawButtonPatch(code) {
         `const __bbiEggCls="bbi-egg-action",__bbiEggIc="fa-gift";` +
         `function __bbiEggSpin(_el,_on){_el.dataset.running=_on?"1":"",_el.classList.toggle(__bbiEggIc,!_on),_el.classList.toggle("fa-spinner",_on),_el.classList.toggle("fa-spin",_on)}` +
         `async function __bbiEggClick(_el){if(_el.dataset.running==="1")return;const _id=Number(_el.closest(".mes")?.getAttribute("mesid")),_ctx=${fe}(),_msg=Number.isInteger(_id)?_ctx?.chat?.[_id]:void 0;if(!_ctx||!_msg){toastr.warning("找不到这一楼的消息，请刷新页面后重试","柏宝绘");return}if(!${k}.enabled){toastr.warning("柏宝绘已停用，请先在插件设置里开启","柏宝绘");return}__bbiEggSpin(_el,!0);try{await ${fn2}(_id,{easterEggOnly:!0})}finally{__bbiEggSpin(_el,!1)}}` +
-        `function __bbiMakeEggBtn(){const _el=document.createElement("div");_el.className=\`mes_button fa-solid \${__bbiEggIc} \${__bbiEggCls}\`,_el.title="单独生成/重绘彩蛋页（插图模式，不影响本楼正文图片）",_el.setAttribute("role","button"),_el.setAttribute("tabindex","0");const _go=()=>{__bbiEggClick(_el)};return _el.addEventListener("click",_go),_el.addEventListener("keydown",_ev=>{(_ev.key==="Enter"||_ev.key===" ")&&(_ev.preventDefault(),_go())}),_el}`;
+        `function __bbiMakeEggBtn(){const _el=document.createElement("div");_el.className=\`mes_button fa-solid \${__bbiEggIc} \${__bbiEggCls}\`,_el.title="单独重新生成彩蛋页 tag（插图模式，不影响本楼正文图片）",_el.setAttribute("role","button"),_el.setAttribute("tabindex","0");const _go=()=>{__bbiEggClick(_el)};return _el.addEventListener("click",_go),_el.addEventListener("keydown",_ev=>{(_ev.key==="Enter"||_ev.key===" ")&&(_ev.preventDefault(),_go())}),_el}`;
       const newEm =
         `function ${Em}(){const ${e2}=${fe}()?.chat;if(!${e2})return;const ${t2}=${Dr}();for(const ${n2} of document.querySelectorAll("#chat .mes")){const ${s2}=${n2}.querySelector(".extraMesButtons");if(!${s2})continue;const ${i2}=Number(${n2}.getAttribute("mesid")),${o2}=!${t2}&&Number.isInteger(${i2})&&${ki}(${e2}[${i2}]),${r2}=${s2}.querySelector(\`.\${${Kw}}\`),_eb=${s2}.querySelector(\`.\${__bbiEggCls}\`),_showEgg=${o2}&&${k}.defaultBackend==="nai"&&${k}.nai.comicEasterEgg===!0;${o2}&&!${r2}?${s2}.appendChild(${iB}()):!${o2}&&${r2}&&${r2}.dataset.running!=="1"&&${r2}.remove();_showEgg&&!_eb?${s2}.appendChild(__bbiMakeEggBtn()):!_showEgg&&_eb&&_eb.dataset.running!=="1"&&_eb.remove()}}`;
       const emIdx = match.lastIndexOf(`function ${Em}()`);
