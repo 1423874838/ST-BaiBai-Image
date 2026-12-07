@@ -651,6 +651,18 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
     "excludedWorldInfoPatterns:Array.isArray"
   );
 
+  // W1b. Preserve includedWorldNames/Patterns when shared excludes sync (_v) runs
+  code = replaceOnce(
+    code,
+    /(?<k>[\w$]+)\.excludes=\{excludedChars:(?<e>[\w$]+)\.excludedChars,excludedWorldNames:\k<e>\.excludedWorldNames,excludedWorldInfoPatterns:\k<e>\.excludedWorldInfoPatterns,customStripTags:\k<e>\.customStripTags\}/,
+    (...args) => {
+      const { k, e } = args.at(-1);
+      return `${k}.excludes={excludedChars:${e}.excludedChars,excludedWorldNames:${e}.excludedWorldNames,excludedWorldInfoPatterns:${e}.excludedWorldInfoPatterns,includedWorldNames:Array.isArray(${k}.excludes?.includedWorldNames)?${k}.excludes.includedWorldNames:[],includedWorldInfoPatterns:Array.isArray(${k}.excludes?.includedWorldInfoPatterns)?${k}.excludes.includedWorldInfoPatterns:[],customStripTags:${e}.customStripTags}`;
+    },
+    "Preserve includedWorldNames/Patterns during shared excludes sync",
+    "excludes={excludedChars:"
+  );
+
   // W2. Replace Vy(e, t) world info filter with WHITELIST mode + Easter Egg entry filter
   code = replaceOnce(
     code,
@@ -747,8 +759,9 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
   const headPart = code.slice(0, settingsUiIdx);
   const tailPart = code
     .slice(settingsUiIdx)
-    .replaceAll(".excludes.excludedWorldNames", ".excludes.includedWorldNames")
-    .replaceAll(".excludes.excludedWorldInfoPatterns", ".excludes.includedWorldInfoPatterns");
+    .replace(/([\w$]+\([\w$]+\))\.excludes\.excludedWorldNames/g, "($1.excludes.includedWorldNames??[])")
+    .replace(/([\w$]+\([\w$]+\))\.excludes\.excludedWorldInfoPatterns/g, "($1.excludes.includedWorldInfoPatterns??[])")
+    .replace("用于过滤 MVU 机制条目,不需要可删。", "填写后仅附加条目备注名匹配该关键词或正则的条目；留空则附加已选世界书的全部激活条目。");
   code = headPart + tailPart;
   console.log("OK [Settings UI bindings switched to includedWorldNames/Patterns]");
 
