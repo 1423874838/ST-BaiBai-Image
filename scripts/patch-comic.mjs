@@ -817,7 +817,7 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
         /const (?<ae>[\w$]+)=\{plan:null\},(?<se>[\w$]+)=(?<ue>[\w$]+)=>\{const [\w$]+=(?<lo>[\w$]+)\(\k<ue>,(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:[\w$]+\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:[\w$]+\.maxImages,void 0,[\w$]+\.mode==="illustration"\?void 0:\{fastLook:(?<X>[\w$]+)\}\);[\s\S]*?if\((?<ce>[\w$]+)\)\{const [\w$]+=(?<ad>[\w$]+)\(\k<ce>,(?<Q>[\w$]+)\);await (?<So>[\w$]+)\(\k<ce>,(?<Ae>[\w$]+),\{signal:(?<v>[\w$]+)\.signal,[\s\S]*?else await (?<Fr>[\w$]+)\(\k<Ae>,/
       );
       const rhMatch = code.match(
-        /const (?<r>[\w$]+)=[\w$]+\.slot,[\s\S]{0,600}?(?<h>[\w$]+)\?`选段 tag\(第 \$\{(?<e>[\w$]+)\} 楼/
+        /(?<r>[\w$]+)\?`重写提示词\(第 \$\{(?<e>[\w$]+)\} 楼/
       );
       if (!ctx?.groups || !rhMatch?.groups) {
         throw new Error('[patch-comic] Failed to capture runForFloor vars for dedicated Easter Egg pass');
