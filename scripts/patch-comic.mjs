@@ -806,7 +806,7 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
     code,
     /if\(!(?<oe>[\w$]+)\)\{(?<ri>[\w$]+)\.delete\((?<m>[\w$]+)\),[\s\S]*?return\}for\(const (?<G>[\w$]+) of \k<oe>\.images\)\k<G>\.renderProfile=(?<W>[\w$]+);/,
     (match, ...args) => {
-      const { oe, G, W } = args.at(-1);
+      const { oe, ri, m, G, W } = args.at(-1);
       const tailAnchor = `for(const ${G} of ${oe}.images)${G}.renderProfile=${W};`;
       const idx = match.lastIndexOf(tailAnchor);
       const before = match.slice(0, idx);
@@ -819,18 +819,31 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
       const ifMatch = code.match(
         /(?<Ae2>[\w$]+)=await (?<IfFn>[\w$]+)\((?<nVar>[\w$]+),(?<eVar>[\w$]+),(?<MVar>[\w$]+),[\s\S]{0,120}?,(?<pVar>[\w$]+),(?<heVar>[\w$]+)\.text,[\w$]+,(?<VVar>[\w$]+),(?<NVar>[\w$]+),"select-scenes",/
       );
-      if (!ctx?.groups || !rhMatch?.groups || !ifMatch?.groups) {
+      const extraMatch = code.match(
+        /const (?<oVar>[\w$]+)=[\w$]+\.mes,[\w$]+=[\w$]+\.slot,[\s\S]{0,800}?(?<tArg>[\w$]+)\.manual\?toastr\.info|if\(!(?<tArg2>[\w$]+)\.manual&&![\w$]+\.autoTag\.enabled\)/
+      );
+      const wtOtMatch = code.match(
+        /if\([\w$]+\)return (?<wtFn>[\w$]+)\([\w$]+\)\[[\w$]+\.seq\]!==[\w$]+\?null:[\w$]+\([\w$]+,[\w$]+\.seq,[\w$]+\([\w$]+\.images\[0\]\)\);[\s\S]{0,600}?/
+      );
+      const otMatch = code.match(
+        /const [\w$]+=(?<OtFn>[\w$]+)\([\w$]+\);for\(const [\w$]+ of [\w$]+\.images\)[\w$]+\.slotId=/
+      );
+      const oMatch = code.match(/const (?<oVar>[\w$]+)=[\w$]+\.mes,(?<rVar>[\w$]+)=(?<tArg>[\w$]+)\.slot,/);
+      if (!ctx?.groups || !rhMatch?.groups || !ifMatch?.groups || !wtOtMatch?.groups || !otMatch?.groups || !oMatch?.groups) {
         throw new Error('[patch-comic] Failed to capture runForFloor vars for illustration Easter Egg pass');
       }
       const { lo, p, h, M, ce, ad, Q, So, Ae, v, Fr } = ctx.groups;
       const { r, e } = rhMatch.groups;
       const { IfFn, nVar, heVar, VVar, NVar } = ifMatch.groups;
+      const { wtFn } = wtOtMatch.groups;
+      const { OtFn } = otMatch.groups;
+      const { oVar, tArg } = oMatch.groups;
       const eggPass =
         `if(!${r}&&!${h}&&${kStore}.defaultBackend==="nai"&&${kStore}.nai.comicEasterEgg===!0&&${p}.segments.length>0&&!${v}.signal.aborted){` +
         `const _hasEgg=${Ae}.some(_x=>_x.role==="system"&&typeof _x.content=="string"&&_x.content.includes("本轮彩蛋灵感"));` +
-        `if(_hasEgg){try{` +
+        `if(!_hasEgg&&${tArg}.easterEggOnly){toastr.warning("当前未检测到附加世界书中的【本轮彩蛋灵感】，请先在设置中附加对应世界书","柏宝绘");${ri}.delete(${m});return}if(_hasEgg){try{` +
         `const _lastSeg=${p}.segments[${p}.segments.length-1];` +
-        `const _storyChars=Array.from(new Set(${oe}.images.flatMap(_im=>Array.isArray(_im.characters)?_im.characters.map(_c=>String(_c?.name??"").trim()).filter(Boolean):[])));` +
+        `const _storyChars=Array.from(new Set([...${oe}.images.flatMap(_im=>Array.isArray(_im.characters)?_im.characters.map(_c=>String(_c?.name??"").trim()).filter(Boolean):[]),...${wtFn}(${oVar}).flatMap(_rw=>${OtFn}(_rw).characters.map(_c=>String(_c?.name??"").trim()).filter(Boolean))]));` +
         `const _eggPrompt=[` +
         `"【独立彩蛋图生成任务（插图模式，额外第 "+(${oe}.images.length+1)+" 张）】",` +
         `"本楼正文出场角色（仅读取角色身份与外貌，严禁依据正文剧情内容生图）："+(_storyChars.length?_storyChars.join("、"):"请从上方角色固定外貌库选取本楼出场角色"),` +
@@ -843,7 +856,7 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
         `const _eggN={...${NVar},nai:{...${NVar}.nai,comicMode:!1}};` +
         `const _eggMsgs=await ${IfFn}(${nVar},${e},{...${M},minImages:1,maxImages:1},null,{segments:[_lastSeg],promptText:_eggPrompt},${heVar}.text,"",${VVar},_eggN,"select-scenes",0);` +
         `const _eggHolder={plan:null};` +
-        `const _eggVal=_raw=>{const _ep=${lo}(_raw,${p}.segments,1,1,void 0,void 0);if(!_ep.images.length)throw new Error("彩蛋图未返回图片");_ep.images[0].position=_lastSeg.id;_ep.images[0].sourceLine=_lastSeg.sourceLine;_ep.images[0].renderProfile={mode:"illustration",text:!1};_eggHolder.plan=_ep};` +
+        `const _eggVal=_raw=>{const _ep=${lo}(_raw,${p}.segments,1,1,void 0,void 0);if(!_ep.images.length)throw new Error("彩蛋图未返回图片");_ep.images[0].position=_lastSeg.id;_ep.images[0].sourceLine=_lastSeg.sourceLine;_ep.images[0].renderProfile={mode:"illustration",text:!1};_ep.images[0].slotId="bbi_easter_egg";_eggHolder.plan=_ep};` +
         `const _eggSrc=\`彩蛋插图(第 \${${e}} 楼)\`;` +
         `if(${ce}){const _ro=${ad}(${ce},${Q});await ${So}(${ce},_eggMsgs,{signal:${v}.signal,source:_eggSrc,validate:_eggVal,..._ro?{reasoningOverride:_ro}:{}})}else await ${Fr}(_eggMsgs,{signal:${v}.signal,source:_eggSrc,validate:_eggVal});` +
         `if(_eggHolder.plan?.images?.[0]){${oe}.images.push(_eggHolder.plan.images[0]);console.info("[柏宝绘] 已额外生成插图模式彩蛋图，总计 "+${oe}.images.length+" 张")}` +
@@ -912,6 +925,103 @@ export function applyDialogueNewlineFixPatch(code) {
     },
     "xt() preserve Text: newlines in saved <bbi_image>",
     "replace(/<tag>"
+  );
+
+  return code;
+}
+
+
+export function applyEasterEggRedrawButtonPatch(code) {
+  // R1. Skip normal story LLM loop when t.easterEggOnly is true
+  code = replaceOnce(
+    code,
+    /let (?<oe>[\w$]+)=null,(?<_e>[\w$]+)="";for\(let (?<G>[\w$]+)=0;\k<G><=(?<ie>[\w$]+)&&!\k<oe>;\k<G>\+\+\)\{/,
+    (match, ...args) => {
+      const { oe, _e } = args.at(-1);
+      const oMatch = code.match(/const [\w$]+=[\w$]+\.mes,[\w$]+=(?<tArg>[\w$]+)\.slot,/);
+      if (!oMatch?.groups?.tArg) throw new Error('[patch-comic] Failed to capture tArg for easterEggOnly loop skip');
+      const { tArg } = oMatch.groups;
+      return `let ${oe}=${tArg}.easterEggOnly?{changes:[],images:[]}:null,${_e}="";if(!${tArg}.easterEggOnly)for(let ${args.at(-1).G}=0;${args.at(-1).G}<=${args.at(-1).ie}&&!${oe};${args.at(-1).G}++){`;
+    },
+    "Skip normal story LLM loop when easterEggOnly",
+    '=null,_e="";for(let '
+  );
+
+  // R2. Skip comic wardrobe post-processor Vu() when t.easterEggOnly is true
+  code = replaceOnce(
+    code,
+    /if\((?<W>[\w$]+)\.mode!=="illustration"&&\((?<Vu>[\w$]+)\((?<oe>[\w$]+),/,
+    (match, ...args) => {
+      const oMatch = code.match(/const [\w$]+=[\w$]+\.mes,[\w$]+=(?<tArg>[\w$]+)\.slot,/);
+      const { tArg } = oMatch.groups;
+      return `if(!${tArg}.easterEggOnly&&${match.slice(3)}`;
+    },
+    "Skip Vu() comic post-processor when easterEggOnly",
+    '.mode!=="illustration"&&('
+  );
+
+  // R3. In Ks() save handler: when t.easterEggOnly, replace ONLY existing bbi_easter_egg tag (or append at end) & trigger ONLY its generation
+  code = replaceOnce(
+    code,
+    /const (?<P>[\w$]+)=(?<s>[\w$]+)\.swipe_id\?\?0,(?<U>[\w$]+)=(?<oe>[\w$]+)\.images\.length>0&&\((?<k>[\w$]+)\.autoTag\.autoGenerate\|\|!!(?<r>[\w$]+)\)&&!(?<h>[\w$]+);if\(\k<U>\)if\(\k<r>\)(?<xa>[\w$]+)\((?<w>[\w$]+),(?<e>[\w$]+),\k<P>,\k<r>\.seq,"force"\);else for\(let (?<G>[\w$]+)=0;\k<G><\k<oe>\.images\.length;\k<G>\+\+\)\k<xa>\(\k<w>,\k<e>,\k<P>,\k<G>\);let (?<te>[\w$]+)="";const (?<q>[\w$]+)=\{key:[\w$]+,value:[\w$]+\([\w$]+,[\w$]+\?\?0\)\},(?<J>[\w$]+)=await (?<Ks>[\w$]+)\(\k<e>,(?<G2>[\w$]+)=>\{if\(\k<r>\)return (?<wt>[\w$]+)\(\k<G2>\)\[\k<r>\.seq\]!==(?<l>[\w$]+)\?null:(?<Qm>[\w$]+)\(\k<G2>,\k<r>\.seq,(?<bo>[\w$]+)\(\k<oe>\.images\[0\]\)\);/,
+    (match, ...args) => {
+      const { P, s, U, oe, k, r, h, xa, w, e, G, wt, Qm, bo } = args.at(-1);
+      const oMatch = code.match(/const [\w$]+=[\w$]+\.mes,[\w$]+=(?<tArg>[\w$]+)\.slot,/);
+      const otMatch = code.match(/const [\w$]+=(?<Ot>[\w$]+)\([\w$]+\);for\(const [\w$]+ of [\w$]+\.images\)[\w$]+\.slotId=/);
+      const { tArg } = oMatch.groups;
+      const { Ot } = otMatch.groups;
+      // Only trigger normal xa loop when NOT easterEggOnly; inside Ks handle easterEggOnly cleanly!
+      return match
+        .replace(
+          `if(${U})if(${r})`,
+          `if(${U}&&!${tArg}.easterEggOnly)if(${r})`
+        )
+        .replace(
+          `if(${r})return ${wt}(`,
+          `if(${tArg}.easterEggOnly){const _all=${wt}(${args.at(-1).G2}),_ei=_all.findIndex(_rw=>${Ot}(_rw).slotId==="bbi_easter_egg"),_rawEgg=${bo}(${oe}.images[0]);if(_ei>=0){${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_ei,"force");return ${Qm}(${args.at(-1).G2},_ei,_rawEgg)}${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_all.length,"force");return ${args.at(-1).G2}.trimEnd()+"\\n\\n"+_rawEgg}if(${r})return ${wt}(`
+        );
+    },
+    "Ks() surgical replace/append for easterEggOnly",
+    '.swipe_id??0,'
+  );
+
+  // R4. Forward easterEggOnly option in _2(e, t={})
+  code = replaceOnce(
+    code,
+    /async function (?<fn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)=\{\}\)\{await (?<pc>[\w$]+)\(\k<e>,\{manual:!0,replace:\k<t>\.replace,note:\k<t>\.note\}\)\}/,
+    (...args) => {
+      const { fn, e, t, pc } = args.at(-1);
+      return `async function ${fn}(${e},${t}={}){await ${pc}(${e},{manual:!0,replace:${t}.replace,note:${t}.note,easterEggOnly:${t}.easterEggOnly})}`;
+    },
+    "Forward easterEggOnly in _2()",
+    "manual:!0,replace:"
+  );
+
+  // R5. Add floor button 🎁 (单独重绘彩蛋页) next to 🎨 palette button in Em()
+  code = replaceOnce(
+    code,
+    /const (?<Kw>[\w$]+)="bbi-tag-action",(?<Yw>[\w$]+)="fa-palette";let (?<Sm>[\w$]+)=!1;function (?<spin>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{[\s\S]*?function (?<iB>[\w$]+)\(\)\{[\s\S]*?function (?<Em>[\w$]+)\(\)\{const (?<e2>[\w$]+)=(?<fe>[\w$]+)\(\)\?\.chat;if\(!\k<e2>\)return;const (?<t2>[\w$]+)=(?<Dr>[\w$]+)\(\);for\(const (?<n2>[\w$]+) of document\.querySelectorAll\("#chat \.mes"\)\)\{const (?<s2>[\w$]+)=\k<n2>\.querySelector\("\.extraMesButtons"\);if\(!\k<s2>\)continue;const (?<i2>[\w$]+)=Number\(\k<n2>\.getAttribute\("mesid"\)\),(?<o2>[\w$]+)=!\k<t2>&&Number\.isInteger\(\k<i2>\)&&(?<ki>[\w$]+)\(\k<e2>\[\k<i2>\]\),(?<r2>[\w$]+)=\k<s2>\.querySelector\(`\.\$\{\k<Kw>\}`\);\k<o2>&&!\k<r2>\?\k<s2>\.appendChild\(\k<iB>\(\)\):!\k<o2>&&\k<r2>&&\k<r2>\.dataset\.running!=="1"&&\k<r2>\.remove\(\)\}\}/,
+    (match, ...args) => {
+      const { Kw, iB, Em, e2, fe, t2, Dr, n2, s2, i2, o2, ki, r2 } = args.at(-1);
+      const fn2Match = code.match(/async function (?<fn2>[\w$]+)\([\w$]+,[\w$]+=\{\}\)\{await [\w$]+\([\w$]+,\{manual:!0,replace:/);
+      const storeMatch = code.match(/__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>(?<k>[\w$]+)\.defaultBackend==="nai"\)/);
+      if (!fn2Match?.groups?.fn2 || !storeMatch?.groups?.k) {
+        throw new Error('[patch-comic] Failed to capture _2/k for floor Easter Egg button');
+      }
+      const { fn2 } = fn2Match.groups;
+      const { k } = storeMatch.groups;
+      const eggBtnFns =
+        `const __bbiEggCls="bbi-egg-action",__bbiEggIc="fa-gift";` +
+        `function __bbiEggSpin(_el,_on){_el.dataset.running=_on?"1":"",_el.classList.toggle(__bbiEggIc,!_on),_el.classList.toggle("fa-spinner",_on),_el.classList.toggle("fa-spin",_on)}` +
+        `async function __bbiEggClick(_el){if(_el.dataset.running==="1")return;const _id=Number(_el.closest(".mes")?.getAttribute("mesid")),_ctx=${fe}(),_msg=Number.isInteger(_id)?_ctx?.chat?.[_id]:void 0;if(!_ctx||!_msg){toastr.warning("找不到这一楼的消息，请刷新页面后重试","柏宝绘");return}if(!${k}.enabled){toastr.warning("柏宝绘已停用，请先在插件设置里开启","柏宝绘");return}__bbiEggSpin(_el,!0);try{await ${fn2}(_id,{easterEggOnly:!0})}finally{__bbiEggSpin(_el,!1)}}` +
+        `function __bbiMakeEggBtn(){const _el=document.createElement("div");_el.className=\`mes_button fa-solid \${__bbiEggIc} \${__bbiEggCls}\`,_el.title="单独生成/重绘彩蛋页（插图模式，不影响本楼正文图片）",_el.setAttribute("role","button"),_el.setAttribute("tabindex","0");const _go=()=>{__bbiEggClick(_el)};return _el.addEventListener("click",_go),_el.addEventListener("keydown",_ev=>{(_ev.key==="Enter"||_ev.key===" ")&&(_ev.preventDefault(),_go())}),_el}`;
+      const newEm =
+        `function ${Em}(){const ${e2}=${fe}()?.chat;if(!${e2})return;const ${t2}=${Dr}();for(const ${n2} of document.querySelectorAll("#chat .mes")){const ${s2}=${n2}.querySelector(".extraMesButtons");if(!${s2})continue;const ${i2}=Number(${n2}.getAttribute("mesid")),${o2}=!${t2}&&Number.isInteger(${i2})&&${ki}(${e2}[${i2}]),${r2}=${s2}.querySelector(\`.\${${Kw}}\`),_eb=${s2}.querySelector(\`.\${__bbiEggCls}\`),_showEgg=${o2}&&${k}.defaultBackend==="nai"&&${k}.nai.comicEasterEgg===!0;${o2}&&!${r2}?${s2}.appendChild(${iB}()):!${o2}&&${r2}&&${r2}.dataset.running!=="1"&&${r2}.remove();_showEgg&&!_eb?${s2}.appendChild(__bbiMakeEggBtn()):!_showEgg&&_eb&&_eb.dataset.running!=="1"&&_eb.remove()}}`;
+      const emIdx = match.lastIndexOf(`function ${Em}()`);
+      return match.slice(0, emIdx) + eggBtnFns + newEm;
+    },
+    "Floor button 🎁 单独重绘彩蛋页",
+    '"bbi-tag-action"'
   );
 
   return code;
@@ -1126,6 +1236,7 @@ function main() {
   code = applyMinTriggerTokensPatch(code);
   code = applyWorldbookWhitelistAndEasterEggPatch(code);
   code = applyDialogueNewlineFixPatch(code);
+  code = applyEasterEggRedrawButtonPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -1163,6 +1274,7 @@ function main() {
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
     ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")],
     ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
+    ["Standalone Easter Egg redraw button", code.includes("bbi-egg-action") && code.includes("easterEggOnly") && code.includes("bbi_easter_egg")],
     ["Easter egg dedicated pass & small-panel rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【独立彩蛋图生成任务（插图模式") && code.includes("【小分格取景约束】")]
   ];
   for (const [name, ok] of assertions) {
