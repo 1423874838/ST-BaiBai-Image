@@ -606,16 +606,9 @@ export function applyMinTriggerTokensPatch(code) {
 }
 
 
-const EASTER_EGG_ON_RULE = [
-  "【彩蛋页功能（已开启）】",
-  "本次在设定的生图数量之外，必须在正文末尾（position 填最后一个有效正文 P 编号）额外输出 1 页独立的彩蛋页（总张数允许比常规上限多 1 张，不占用正文剧情页名额，也不与正文剧情页合并）。",
-  "该彩蛋页的画面、分镜、人物与对白必须严格遵循附加世界书中的【本轮彩蛋灵感】内容来创作；若本轮世界书资料中未提供【本轮彩蛋灵感】，则跳过彩蛋页仅输出正常正文页。"
-].join("\n");
+const SMALL_PANEL_RULE = "【小分格取景约束】小分格（辅助小格、窄格、边角格、切入小格）尽量避免使用远景/全景（如 wide shot、long shot、establishing shot），优先采用特写（close-up）、近景或半身中景（upper body / medium shot）以保证人物面部表情与核心细节清晰可辨；远景仅保留给面积较大的主格或通栏格。";
 
-const EASTER_EGG_OFF_RULE = [
-  "【彩蛋页功能（已关闭）】",
-  "当前彩蛋开关已关闭，严禁生成任何彩蛋页；若上下文或世界书中出现【本轮彩蛋灵感】相关内容，请直接忽略。"
-].join("\n");
+const NORMAL_IGNORE_EGG_RULE = "【彩蛋隔离】正文常规生图阶段请忽略世界书中的【本轮彩蛋灵感】内容，只按目标正文剧情生成常规图片（彩蛋页将由插件在正文生图结束后单独额外生成）。";
 
 export function applyWorldbookWhitelistAndEasterEggPatch(code) {
   // Capture global settings store name (k) from NaiPanel
@@ -785,27 +778,15 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
     'comicColorMode==="monochrome"'
   );
 
-  // E2. Allow +1 maxImages in lo() when comicEasterEgg is ON (whole-message generation)
-  code = replaceOnce(
-    code,
-    /(?<lo>[\w$]+)\((?<ue>[\w$]+),(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:(?<M>[\w$]+)\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:\k<M>\.maxImages,/,
-    (...args) => {
-      const { lo, ue, p, h, M } = args.at(-1);
-      return `${lo}(${ue},${p}.segments,${h}?0:${M}.minImages,${h}?Number.MAX_SAFE_INTEGER:(${M}.maxImages+(${kStore}.defaultBackend==="nai"&&${kStore}.nai.comicEasterEgg===!0?1:0)),`;
-    },
-    "Allow +1 maxImages in lo() for Easter Egg page",
-    "Number.MAX_SAFE_INTEGER:"
-  );
-
-  // E3. Inject Easter Egg ON/OFF prompt rules into K$ (standard/fast) & q$ (simple)
+  // E2. Inject small-panel framing constraint + normal-pass Easter Egg isolation into K$ & q$
   code = replaceOnce(
     code,
     /(?<r>[\w$]+)\+="\\n\\n"\+"【正文状态与空间分段捕捉/,
     (match, ...args) => {
       const { r } = args.at(-1);
-      return `${r}+="\\n\\n"+(${kStore}.nai.comicEasterEgg===!0?${JSON.stringify(EASTER_EGG_ON_RULE)}:${JSON.stringify(EASTER_EGG_OFF_RULE)});${match}`;
+      return `${r}+="\\n\\n"+${JSON.stringify(SMALL_PANEL_RULE)}+"\\n\\n"+${JSON.stringify(NORMAL_IGNORE_EGG_RULE)};${match}`;
     },
-    "Inject Easter Egg rule in K$",
+    "Inject small-panel & Easter Egg isolation rule in K$",
     "【正文状态与空间分段捕捉"
   );
 
@@ -814,10 +795,65 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
     /(?<h>[\w$]+)\.push\("【正文状态与空间分段捕捉/,
     (match, ...args) => {
       const { h } = args.at(-1);
-      return `${h}.push(${kStore}.nai.comicEasterEgg===!0?${JSON.stringify(EASTER_EGG_ON_RULE)}:${JSON.stringify(EASTER_EGG_OFF_RULE)});${match}`;
+      return `${h}.push(${JSON.stringify(SMALL_PANEL_RULE)},${JSON.stringify(NORMAL_IGNORE_EGG_RULE)});${match}`;
     },
-    "Inject Easter Egg rule in q$",
+    "Inject small-panel & Easter Egg isolation rule in q$",
     "【正文状态与空间分段捕捉"
+  );
+
+  // E3. Dedicated independent Easter Egg pass in runForFloor (generates 1 EXTRA page after normal story images,
+  // strictly following 【本轮彩蛋灵感】 and ONLY reading characters who appeared in the story, pinned to story end!)
+  code = replaceOnce(
+    code,
+    /if\(!(?<oe>[\w$]+)\)\{(?<ri>[\w$]+)\.delete\((?<m>[\w$]+)\),[\s\S]*?return\}for\(const (?<G>[\w$]+) of \k<oe>\.images\)\k<G>\.renderProfile=(?<W>[\w$]+);/,
+    (match, ...args) => {
+      const { oe, G, W } = args.at(-1);
+      // Capture runForFloor vars right before this block: Ae, ce, Q, v, p, X, r, h, e, So, Fr, ad, lo
+      const tailAnchor = `for(const ${G} of ${oe}.images)${G}.renderProfile=${W};`;
+      const idx = match.lastIndexOf(tailAnchor);
+      const before = match.slice(0, idx);
+      const after = match.slice(idx);
+      const ctx = code.match(
+        /const (?<ae>[\w$]+)=\{plan:null\},(?<se>[\w$]+)=(?<ue>[\w$]+)=>\{const [\w$]+=(?<lo>[\w$]+)\(\k<ue>,(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:[\w$]+\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:[\w$]+\.maxImages,void 0,[\w$]+\.mode==="illustration"\?void 0:\{fastLook:(?<X>[\w$]+)\}\);[\s\S]*?if\((?<ce>[\w$]+)\)\{const [\w$]+=(?<ad>[\w$]+)\(\k<ce>,(?<Q>[\w$]+)\);await (?<So>[\w$]+)\(\k<ce>,(?<Ae>[\w$]+),\{signal:(?<v>[\w$]+)\.signal,[\s\S]*?else await (?<Fr>[\w$]+)\(\k<Ae>,/
+      );
+      const rhMatch = code.match(
+        /const (?<r>[\w$]+)=[\w$]+\.slot,[\s\S]{0,600}?(?<h>[\w$]+)\?`选段 tag\(第 \$\{(?<e>[\w$]+)\} 楼/
+      );
+      if (!ctx?.groups || !rhMatch?.groups) {
+        throw new Error('[patch-comic] Failed to capture runForFloor vars for dedicated Easter Egg pass');
+      }
+      const { lo, p, h, X, ce, ad, Q, So, Ae, v, Fr } = ctx.groups;
+      const { r, e } = rhMatch.groups;
+      const eggPass =
+        `if(!${r}&&!${h}&&${kStore}.defaultBackend==="nai"&&${kStore}.nai.comicEasterEgg===!0&&${p}.segments.length>0&&!${v}.signal.aborted){` +
+        `const _eggSys=${Ae}.filter(_x=>_x.role==="system"&&typeof _x.content=="string");` +
+        `const _hasEgg=_eggSys.some(_x=>_x.content.includes("本轮彩蛋灵感"));` +
+        `if(_hasEgg){try{` +
+        `const _lastSeg=${p}.segments[${p}.segments.length-1];` +
+        `const _storyChars=Array.from(new Set(${oe}.images.flatMap(_im=>Array.isArray(_im.characters)?_im.characters.map(_c=>String(_c?.name??"").trim()).filter(Boolean):[])));` +
+        `const _origUser=${Ae}.find(_x=>_x.role==="user")?.content??"";` +
+        `const _libPart=_origUser.includes("--- 目标正文")?_origUser.slice(0,_origUser.indexOf("--- 目标正文")).trim():"";` +
+        `const _eggTask=[` +
+        `"【独立彩蛋页生成任务（额外第 "+(${oe}.images.length+1)+" 张）】",` +
+        `"你现在只需独立生成 1 张额外的彩蛋漫画页（images 数组必须恰好包含 1 条对象，position 固定填 \\""+_lastSeg.id+"\\"）。",` +
+        `"硬性要求：",` +
+        `"1. 彩蛋页剧情、画面、分镜与对白必须【完全且仅仅】依据系统消息（附加世界书）中的【本轮彩蛋灵感】内容来创作；严禁依据正文剧情内容生图！",` +
+        `"2. 人物方面只读取本楼正文出现过的角色（本楼出场角色："+(_storyChars.length?_storyChars.join("、"):"请从角色固定外貌库中取本楼出场角色")+"），并沿用下方【角色固定外貌库】中的固定外貌与 fandom 标签；不要凭空捏造无关新角色。",` +
+        `"3. 严格遵守所有漫画分镜、对白气泡（若开启）、色彩模式、女角色胸部大小复述与必填 tag 及小分格避免远景的规范。",` +
+        `"4. 返回合法 JSON（changes:[]，images:[{position:\\""+_lastSeg.id+"\\", ...}]）。",` +
+        `_libPart` +
+        `].filter(Boolean).join("\\n\\n");` +
+        `const _eggMsgs=[..._eggSys.map(_x=>({role:"system",content:_x.content.replace(${JSON.stringify(NORMAL_IGNORE_EGG_RULE)},"")})),{role:"user",content:_eggTask}];` +
+        `const _eggHolder={plan:null};` +
+        `const _eggVal=_raw=>{const _ep=${lo}(_raw,${p}.segments,1,1,void 0,${W}.mode==="illustration"?void 0:{fastLook:${X}});if(!_ep.images.length)throw new Error("彩蛋页未返回图片");_ep.images[0].position=_lastSeg.id;_ep.images[0].sourceLine=_lastSeg.sourceLine;_eggHolder.plan=_ep};` +
+        `const _eggSrc=\`彩蛋页(第 \${${e}} 楼)\`;` +
+        `if(${ce}){const _ro=${ad}(${ce},${Q});await ${So}(${ce},_eggMsgs,{signal:${v}.signal,source:_eggSrc,validate:_eggVal,..._ro?{reasoningOverride:_ro}:{}})}else await ${Fr}(_eggMsgs,{signal:${v}.signal,source:_eggSrc,validate:_eggVal});` +
+        `if(_eggHolder.plan?.images?.[0]){${oe}.images.push(_eggHolder.plan.images[0]);console.info("[柏宝绘] 已额外生成彩蛋页，总计 "+${oe}.images.length+" 张")}` +
+        `}catch(_eggErr){console.warn("[柏宝绘] 彩蛋页额外生成失败（不影响常规正文图片）:",_eggErr);toastr.warning("彩蛋页生成失败，常规正文图片已正常保留","柏宝绘")}}}` ;
+      return `${before}${eggPass}${after}`;
+    },
+    "Dedicated independent Easter Egg pass in runForFloor",
+    ".renderProfile="
   );
 
   // E4. UI in「默认参数」menu (NaiPanel): add 彩蛋功能 switch right after「插图提示词附加英文描述」
@@ -836,6 +872,47 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
     },
     "NaiPanel 默认参数 UI 彩蛋功能 switch",
     '"默认参数"'
+  );
+
+  return code;
+}
+
+
+export function applyDialogueNewlineFixPatch(code) {
+  // NL1. Ds(): preserve blank lines (\n\n) when multiline flag is true
+  code = replaceOnce(
+    code,
+    /function (?<ds>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+),(?<n>[\w$]+),(?<s>[\w$]+)=!1\)\{const (?<i>[\w$]+)=typeof \k<e>=="string"\?\k<e>\.trim\(\)\.replace\(\/\[\\r\\n\]\+\/g,\k<s>\?`\n`:" "\):"";/,
+    (...args) => {
+      const { ds, e, t, n, s, i } = args.at(-1);
+      return `function ${ds}(${e},${t},${n},${s}=!1){const ${i}=typeof ${e}=="string"?(${s}?${e}.trim().replace(/\\r\\n?/g,\`\\n\`):${e}.trim().replace(/[\\r\\n]+/g," ")):"";`;
+    },
+    "Ds() preserve multi-sentence blank lines in Text:",
+    "不得包含 bbi_image/tag/nl/negative/size 标签"
+  );
+
+  // NL2. lo(): preserve newlines in V2 Base tag when it contains Text:
+  code = replaceOnce(
+    code,
+    /const (?<T>[\w$]+)=(?<ds>[\w$]+)\((?<x>[\w$]+)\.tag\?\?\k<x>\.prompt,"tag",(?<h>[\w$]+),\/\^\\s\*<image>\/i\.test\(String\(\k<x>\.tag\?\?\k<x>\.prompt\?\?""\)\)\);/,
+    (...args) => {
+      const { T, ds, x, h } = args.at(-1);
+      return `const ${T}=${ds}(${x}.tag??${x}.prompt,"tag",${h},/^\\s*<image>|^\\s*Text:/im.test(String(${x}.tag??${x}.prompt??"")));`;
+    },
+    "lo() preserve Text: newlines in V2 Base tag",
+    'tag 不能为空'
+  );
+
+  // NL3. xt(): preserve newlines when reading saved <bbi_image> Base tag containing Text:
+  code = replaceOnce(
+    code,
+    /(?<S>[\w$]+)=\/\^\\s\*<image\[\\s>\]\/i\.test\((?<m>[\w$]+)\)\?\k<m>\.trim\(\)\.replace\(\/\\r\\n\?\/g,`\n`\):(?<t>[\w$]+)\(\k<m>\);/,
+    (...args) => {
+      const { S, m, t } = args.at(-1);
+      return `${S}=/^\\s*<image[\\s>]|^\\s*Text:/im.test(${m})?${m}.trim().replace(/\\r\\n?/g,\`\\n\`):${t}(${m});`;
+    },
+    "xt() preserve Text: newlines in saved <bbi_image>",
+    "replace(/<tag>"
   );
 
   return code;
@@ -964,6 +1041,8 @@ function main() {
         `if(${i}.nai.comicDialogue!==!1){` +
         `${r}=${r}.replace("只用画面讲故事。对白情绪用动作与表情表达，省略文字、气泡、旁白和拟音。",${JSON.stringify(DIALOGUE_CONTRACT)})` +
         `.replace("禁止换行、禁止 <image> 包装、禁止 @page/@panel/@character 等任何标记。","禁止 <image> 包装、禁止 @page/@panel/@character 等旧标记；仅含旁白/拟音/画外对白时在最末尾换行写 \\nText: 原文。")` +
+        `.replace("white border, afternoon light, high complexity","white border, afternoon light, high complexity, text, chinese text")` +
+        `.replace("girl, long black hair, blue eyes, smiling, holding the door open","girl, long black hair, blue eyes, smiling, holding the door open, speech bubble, 縦書き, The speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎光临。")` +
         `+\`\n\n\`+${JSON.stringify(DIALOGUE_V2_ADDENDUM)};` +
         `}` +
         `${r}+="\\n\\n"+${JSON.stringify(STATE_SPATIAL_REF_RULE)};const ${l}=(${i}.nai.comicExtraRules??"").trim();return ${l}&&(${r}+=\`\n\n━━━ 六、附加规则(优先级最高) ━━━\n以下自然语言画面要求优先于默认取舍,但不改变输出格式、标记对应、数量与当前对白设置。\n\${${l}}\`),${r}}`
@@ -979,7 +1058,7 @@ function main() {
     /function (?<yfn>[\w$]+)\((?<params>[^)]*)\)\{if\((?<i>[\w$]+)\.backend==="nai"\)\{if\((?<rd>[\w$]+)\((?<rdArgs>[^)]+)\)\)return (?<s>[\w$]+)==="fixed-markers"\?(?<jfn>[\w$]+):(?<nx>[\w$]+);/,
     (...args) => {
       const { yfn, params, i, rd, rdArgs, s, jfn, nx } = args.at(-1);
-      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};const _d=${i}.nai.comicDialogue!==!1?_c+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c;return _d+\`\n\`+${JSON.stringify(STATE_SPATIAL_THINKING)}}`;
+      return `function ${yfn}(${params}){if(${i}.backend==="nai"){if(${rd}(${rdArgs})){const _c=${s}==="fixed-markers"?${jfn}:${nx};const _d=${i}.nai.comicDialogue!==!1?_c.replace("无换行、无 <image> 包装","无 <image> 包装（仅非人物旁白/拟音/画外对白在末尾以 \\nText: 换行）")+\`\n\n\`+${JSON.stringify(DIALOGUE_THINKING_ADDENDUM)}:_c;return _d+\`\n\`+${JSON.stringify(STATE_SPATIAL_THINKING)}}`;
     },
     "Y$ dynamic dialogue thinking checklist",
     '==="fixed-markers"?'
@@ -1047,6 +1126,7 @@ function main() {
   code = applyNaiPollingPatch(code);
   code = applyMinTriggerTokensPatch(code);
   code = applyWorldbookWhitelistAndEasterEggPatch(code);
+  code = applyDialogueNewlineFixPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -1084,7 +1164,7 @@ function main() {
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
     ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")],
     ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
-    ["Easter egg switch & rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【彩蛋页功能（已开启）】")]
+    ["Easter egg dedicated pass & small-panel rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【独立彩蛋页生成任务") && code.includes("【小分格取景约束】")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
