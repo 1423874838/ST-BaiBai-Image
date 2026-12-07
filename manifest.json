@@ -3,14 +3,14 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.43-comic",
+  "js": "dist/index.js?ver=0.4.43-fix",
   "author": "柏柏",
-  "version": "0.4.43-comic",
+  "version": "0.4.43-fix",
   "homePage": "https://github.com/1423874838/ST-BaiBai-Image",
   "auto_update": false,
   "minimum_client_version": "1.12.13",
   "release_notes": [
-    "自动补丁：新增「漫画对白气泡」开关、「漫画色彩模式」（全彩/黑白网点脱色）以及自动生成 tag 的「最小 Token 数」阈值设置。",
+    "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述，以及置顶系统提示词多方案输入框。",
     "改善极速漫画漏画衣物、换装后仍画旧衣，以及特写带入画外衣物的问题。",
     "当前造型可手动补录缺失衣物、调整部位并逐件锁定。修改款式后可直接锁定，一次保存即可生效，穿脱和衣况仍可随剧情更新。",
     "固定外貌移除腿部、外阴和肩背三个独立字段。"
