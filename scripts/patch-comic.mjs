@@ -34,9 +34,9 @@ const DIALOGUE_THINKING_ADDENDUM = [
   "- 落笔前核对：本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
 ].join("\n");
 
-const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在紧接着生成的该图提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐每位角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n（注：简单模式下若正文包含上述区块，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）";
+const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉、女角色胸部大小及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在紧接着生成的该图提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐每位角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n4. 【女角色胸部大小必复述与必填 tag】除上述内容外，每张图生成前还必须先输出当前场景内所有出场女角色的胸部大小，格式例如：\n   本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）\n   同时硬性规定：生成的图片 tag 中，每位女角色的 characters[].tag（或 V1 @character 段）必须显式加上与该罩杯/设定对应的英文胸部大小提示词（例如 A罩杯必须加上 A cup 或 flat chest / small breasts；B罩杯加 B cup / small breasts；C罩杯加 C cup / medium breasts；D罩杯及以上加 D cup / large breasts / huge breasts 等），严禁遗漏。\n（注：简单模式下若正文包含上述区块或出场女角色，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）";
 
-const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：有「状态与衣着」则先复述「本张图包含角色的衣着为：（对应tag内容）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」，二者同时存在则同时复述，并直接按复述内容写衣着与空间姿态。";
+const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：有「状态与衣着」则先复述「本张图包含角色的衣着为：（对应tag内容）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」（二者同时存在则同时复述），并且必须输出当前场景内所有女角色的胸部大小（如「本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）」），随后直接按复述内容写衣着、空间姿态，并确保每位女角色的 tag 中都显式加上对应的英文胸部大小提示词（如 A cup / flat chest / small breasts / medium breasts / large breasts 等）。";
 
 const MONO_COLOR_RULE =
   "14. 色彩与光影(黑白漫画脱色):当前处于黑白漫画模式。禁止在 Base、characters[].tag 及衣着/道具描述中使用具体色相词(blue/brown/pink/red/green/yellow/purple/orange/gold/cyan/warm light/青/茶/粉/红/蓝/绿等一律改写为 dark/light/white/black/grey 等灰阶明暗词);Base 必须写 monochrome, greyscale, screentone, manga(严禁写 full color);自适应使用网点纸(screentone)、高对比明暗与清晰墨线;各格只写光源方向和明暗对比,不写环境色。";
@@ -538,6 +538,73 @@ export function applyNaiPollingPatch(code) {
   return code;
 }
 
+
+export function applyMinTriggerTokensPatch(code) {
+  // M1. Default autoTag.minTriggerTokens = 0
+  code = replaceOnce(
+    code,
+    /minImages:0,maxImages:2,retryCount:1,/,
+    'minImages:0,maxImages:2,retryCount:1,minTriggerTokens:0,',
+    "Default autoTag.minTriggerTokens",
+    "minImages:0,maxImages:2"
+  );
+
+  // M2. Normalize autoTag.minTriggerTokens on config load
+  code = replaceOnce(
+    code,
+    /retryCount:typeof (?<r>[\w$]+)\.retryCount=="number"&&Number\.isFinite\(\k<r>\.retryCount\)\?Math\.min\(5,Math\.max\(0,Math\.floor\(\k<r>\.retryCount\)\)\):(?<t>[\w$]+)\.autoTag\.retryCount,/,
+    (match, ...args) => {
+      const { r } = args.at(-1);
+      return `${match}minTriggerTokens:typeof ${r}.minTriggerTokens=="number"&&Number.isFinite(${r}.minTriggerTokens)?Math.max(0,Math.floor(${r}.minTriggerTokens)):0,`;
+    },
+    "Normalize autoTag.minTriggerTokens",
+    "retryCount:typeof"
+  );
+
+  // M3. Runtime check in runForFloor (skip automatic trigger if message tokens < minTriggerTokens)
+  code = replaceOnce(
+    code,
+    /if\(!(?<t>[\w$]+)\.manual&&!(?<k>[\w$]+)\.autoTag\.enabled\)\{(?<log>[\w$]+)\("runForFloor:skip",\{floor:(?<e>[\w$]+),reason:"auto-tag-disabled"\}\);return\}if\([\w$]+\(\)\)\{[\w$]+\(\k<e>,"chat-excluded",\k<t>\.manual,"该角色已被排除，不生成生图 tag"\);return\}const (?<s>[\w$]+)=(?<n>[\w$]+)\.chat\[\k<e>\],[\s\S]*?const (?<o>[\w$]+)=\k<s>\.mes,/,
+    (match, ...args) => {
+      const { t, k, log, e, n, o } = args.at(-1);
+      // Match ends with `const o=s.mes,` inside a comma declaration list, so insert check right after `const o=s.mes;`?
+      // Wait: `const o=s.mes,r=t.slot,...` is a single const statement! Let's insert right BEFORE `const o=s.mes,` using `s.mes` directly!
+      const tail = `const ${o}=`;
+      const idx = match.lastIndexOf(tail);
+      const before = match.slice(0, idx);
+      const after = match.slice(idx);
+      const guard =
+        `if(!${t}.manual&&!${t}.slot&&(${k}.autoTag.minTriggerTokens??0)>0){` +
+        `const _raw=String(${match.match(/const ([\w$]+)=\w+\.mes,$/) ? "" : ""}${args.at(-1).s}.mes??"").replace(/<bbi_image[\\s\\S]*?<\\/bbi_image>/gi,"").trim();` +
+        `const _tok=typeof ${n}.getTokenCount=="function"?${n}.getTokenCount(_raw):(()=>{let _c=0,_a=0;for(const _ch of _raw)/[\\u3000-\\u9fff\\uf900-\\ufaff\\uac00-\\ud7af]/.test(_ch)?_c++:_a++;return Math.round(_c+_a/4)})();` +
+        `if(_tok<${k}.autoTag.minTriggerTokens){${log}("runForFloor:skip",{floor:${e},reason:"below-min-trigger-tokens",tokens:_tok,minTriggerTokens:${k}.autoTag.minTriggerTokens});return}}`;
+      return `${before}${guard}${after}`;
+    },
+    "Runtime minTriggerTokens gate in runForFloor",
+    "auto-tag-disabled"
+  );
+
+  // M4. Settings UI: add 自动触发最小 Token 数 numeric input right after 提示词分析重试次数 hint
+  code = replaceOnce(
+    code,
+    /(?<u>[\w$]+)\("label",[\w$]+,\[[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=\k<u>\("span",\{class:"bbi-field-label"\},"提示词分析重试次数",-1\)\),[\w$]+\(\k<u>\("input",\{"onUpdate:modelValue":[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.autoTag\.retryCount=[\w$]+\),[\s\S]*?"提示词请求失败或返回格式有误时，最多再试几次。填 0 就只试一次。",-1\)\)/,
+    (match, ...args) => {
+      const { u, j, k } = args.at(-1);
+      const ui =
+        `,${u}("label",{key:"bbi-min-trigger-tokens",class:"bbi-num-row"},[` +
+        `${u}("span",{class:"bbi-field-label"},"自动触发最小 Token 数"),` +
+        `${u}("input",{class:"bbi-input bbi-num",type:"number",min:"0",step:"50",value:${j}(${k}).autoTag.minTriggerTokens??0,onInput:_ev=>{const _v=Math.max(0,Math.floor(Number(_ev.target.value)||0));${j}(${k}).autoTag.minTriggerTokens=_v}},null,40,["value"])` +
+        `]),` +
+        `${u}("p",{key:"bbi-min-trigger-tokens-hint",class:"bbi-field-hint"},"AI 回复低于此估算 Token 数时不自动触发生成 tag（填 0 表示不限制）。手动点击楼层画笔按钮不受影响。")`;
+      return `${match}${ui}`;
+    },
+    "Settings UI 自动触发最小 Token 数",
+    "提示词分析重试次数"
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -742,6 +809,7 @@ function main() {
   code = applyDetailsStateCapturePatch(code);
   code = applyTopSystemPromptPatch(code);
   code = applyNaiPollingPatch(code);
+  code = applyMinTriggerTokensPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -775,7 +843,9 @@ function main() {
     ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
     ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
     ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")],
-    ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")]
+    ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")],
+    ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
+    ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
