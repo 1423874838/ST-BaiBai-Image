@@ -394,6 +394,150 @@ export function applyTopSystemPromptPatch(code) {
   return code;
 }
 
+
+export function applyNaiPollingPatch(code) {
+  // Capture B1 (balance query fn) and V1 (free quota image estimator fn)
+  const b1Match = code.match(
+    /function (?<v1>[\w$]+)\((?<e1>[\w$]+)\)\{return \k<e1>\?\k<e1>\.unavailable\?0:Math\.round\(\k<e1>\.percent\*17\.3\):null\}async function (?<b1>[\w$]+)\((?<e2>[\w$]+),(?<t2>[\w$]+)\)\{if\(!\k<e2>\.key\.trim\(\)\)throw new [\w$]+\("填写 API Key 后可查询余额","missing-key"\)/
+  );
+  if (!b1Match?.groups?.b1 || !b1Match?.groups?.v1) {
+    throw new Error('[patch-comic] Failed to capture NAI balance query functions (B1/V1)');
+  }
+  const { b1: B1Fn, v1: V1Fn } = b1Match.groups;
+
+  // N1. Default NAI config: add naiPolling & naiPollDisabledIds
+  code = replaceOnce(
+    code,
+    /endpoints:\[(?<fi>[\w$]+)\(\)\],activeEndpointId:(?<xd>[\w$]+),/,
+    (...args) => {
+      const { fi, xd } = args.at(-1);
+      return `endpoints:[${fi}()],activeEndpointId:${xd},naiPolling:!1,naiPollDisabledIds:[],`;
+    },
+    "Default NAI naiPolling fields",
+    "activeEndpointId:"
+  );
+
+  // N2. Config normalization/migration: persist naiPolling & naiPollDisabledIds
+  code = replaceOnce(
+    code,
+    /endpoints:(?<a>[\w$]+),activeEndpointId:typeof (?<s>[\w$]+)\.activeEndpointId=="string"&&\k<a>\.some\((?<c>[\w$]+)=>\k<c>\.id===\k<s>\.activeEndpointId\)\?\k<s>\.activeEndpointId:\k<a>\[0\]\.id,/,
+    (match, ...args) => {
+      const { s, c } = args.at(-1);
+      return `${match}naiPolling:typeof ${s}.naiPolling=="boolean"?${s}.naiPolling:!1,naiPollDisabledIds:Array.isArray(${s}.naiPollDisabledIds)?${s}.naiPollDisabledIds.filter(${c}=>typeof ${c}=="string"):[],`;
+    },
+    "Normalize NAI naiPolling & naiPollDisabledIds",
+    "activeEndpointId:typeof"
+  );
+
+  // N3. Round-robin endpoint selector inside NAI generate-image request (rotates on each image & retry)
+  code = replaceOnce(
+    code,
+    /if\((?<x>[\w$]+)=await fetch\((?<xb>[\w$]+)\((?<e>[\w$]+)\.url,"generate-image"\),\{method:"POST",headers:\{"Content-Type":"application\/json",Authorization:`Bearer \$\{\k<e>\.key\.trim\(\)\}`\},body:JSON\.stringify\((?<d>[\w$]+)\),signal:(?<p>[\w$]+)\.signal\}\),!\k<x>\.ok\)/,
+    (...args) => {
+      const { x, xb, e, d, p } = args.at(-1);
+      return (
+        `const __bbiEp=(()=>{` +
+        `if(!${e}?.naiPolling||!Array.isArray(${e}.endpoints))return{name:"",url:${e}.url,key:${e}.key};` +
+        `const _dis=new Set(Array.isArray(${e}.naiPollDisabledIds)?${e}.naiPollDisabledIds:[]);` +
+        `const _pool=${e}.endpoints.filter(_z=>_z&&!_dis.has(_z.id)&&typeof _z.url=="string"&&_z.url.trim()&&typeof _z.key=="string"&&_z.key.trim());` +
+        `if(!_pool.length)return{name:"",url:${e}.url,key:${e}.key};` +
+        `const _idx=(globalThis.__bbiNaiRrIdx=(globalThis.__bbiNaiRrIdx??0)+1)-1;` +
+        `const _pick=_pool[_idx%_pool.length];` +
+        `console.info(\`[柏宝绘] NAI 轮询接入点: \${_pick.name||_pick.id} (\${(_idx%_pool.length)+1}/\${_pool.length})\`);` +
+        `return _pick})();` +
+        `if(${x}=await fetch(${xb}(__bbiEp.url,"generate-image"),{method:"POST",headers:{"Content-Type":"application/json",Authorization:\`Bearer \${__bbiEp.key.trim()}\`},body:JSON.stringify(${d}),signal:${p}.signal}),!${x}.ok)`
+      );
+    },
+    "NAI generate-image round-robin polling",
+    '"generate-image"'
+  );
+
+  // N4. NaiPanel setup: capture computed (ne), ref (ee), settings store (k), current endpoint (r), activeEndpointId computed (c)
+  const naiSetup = code.match(
+    /__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=(?<ne>[\w$]+)\(\(\)=>(?<k>[\w$]+)\.defaultBackend==="nai"\),[\w$]+=(?<ee>[\w$]+)\(!1\)/
+  );
+  if (!naiSetup?.groups?.ne || !naiSetup?.groups?.ee || !naiSetup?.groups?.k) {
+    throw new Error('[patch-comic] Failed to capture NaiPanel setup helpers for polling');
+  }
+  const { ne: neFn, ee: eeFn, k: kStore } = naiSetup.groups;
+
+  code = replaceOnce(
+    code,
+    new RegExp(`(?<c>[\\w$]+)=${neFn.replace(/\$/g, "\\$")}\\(\\{get:\\(\\)=>(?<r>[\\w$]+)\\.value\\.id,set:(?<H>[\\w$]+)=>\\{${kStore.replace(/\$/g, "\\$")}\\.nai\\.activeEndpointId=\\k<H>\\}\\}\\)`),
+    (match, ...args) => {
+      const { c } = args.at(-1);
+      return (
+        `${match},` +
+        `__npBalMap=${eeFn}({}),__npBusyAll=${eeFn}(!1),` +
+        `__npPoolCnt=${neFn}(()=>{const _dis=new Set(${kStore}.nai.naiPollDisabledIds??[]);return ${kStore}.nai.endpoints.filter(_z=>!_dis.has(_z.id)&&_z.url?.trim()&&_z.key?.trim()).length});` +
+        `function __npIsOn(_id){return!(${kStore}.nai.naiPollDisabledIds??[]).includes(_id)}` +
+        `function __npToggle(_id,_on){const _cur=Array.isArray(${kStore}.nai.naiPollDisabledIds)?${kStore}.nai.naiPollDisabledIds:[];${kStore}.nai.naiPollDisabledIds=_on?_cur.filter(_x=>_x!==_id):Array.from(new Set([..._cur,_id]))}` +
+        `async function __npQueryOne(_ep){if(!_ep?.id)return;__npBalMap.value={...__npBalMap.value,[_ep.id]:{loading:!0,data:__npBalMap.value[_ep.id]?.data??null,error:""}};try{const _d=await ${B1Fn}({url:_ep.url,key:_ep.key});__npBalMap.value={...__npBalMap.value,[_ep.id]:{loading:!1,data:_d,error:""}}}catch(_err){__npBalMap.value={...__npBalMap.value,[_ep.id]:{loading:!1,data:null,error:_err instanceof Error?_err.message:"查询失败"}}}}` +
+        `async function __npRefreshAll(){if(__npBusyAll.value)return;__npBusyAll.value=!0;try{await Promise.allSettled(${kStore}.nai.endpoints.map(_ep=>__npQueryOne(_ep)))}finally{__npBusyAll.value=!1}}` +
+        `function __npFmtBal(_st){if(!_st)return"未查询";if(_st.loading)return"查询中…";if(_st.error)return _st.error;const _d=_st.data;if(!_d)return"无数据";const _an="Anlas "+(_d.totalAnlas??"—")+"（订"+(_d.subscriptionAnlas??"—")+"/购"+(_d.purchasedAnlas??"—")+"）";const _fr=_d.usage?(_d.usage.unavailable?"免费 0%（暂不可用）":"免费 "+_d.usage.percent+"%（约"+${V1Fn}(_d.usage)+"张）"+(_d.usage.purchasedPercent?" +额外"+_d.usage.purchasedPercent+"%":"")):"免费额度未返回";return _an+" ｜ "+_fr}` +
+        `function __npSelectEp(_id){${c}.value=_id}const __npVoid=void 0`
+      );
+    },
+    "NaiPanel setup polling & multi-balance state",
+    "activeEndpointId="
+  );
+
+  // N5. NaiPanel render: inject polling toggle & multi-API balance overview right after single-endpoint balance widget BP
+  code = replaceOnce(
+    code,
+    /(?<D>[\w$]+)\((?<BP>[\w$]+),\{endpoint:(?<r>[\w$]+)\.value\},null,8,\["endpoint"\]\),/,
+    (match, ...args) => {
+      const { r } = args.at(-1);
+      // Capture render helpers (u, j, R, op, bl, fg, le) cleanly
+      const rh = code.match(
+        /(?<u>[\w$]+)\("div",\{class:"bbi-field-head"\},\[\k<u>\("span",\{class:"bbi-field-label"\},"接口地址"\)\],-1\)/
+      );
+      const jh = code.match(
+        /options:(?<j>[\w$]+)\([\w$]+\),"aria-label":"附加分镜风格"/
+      );
+      const lp = code.match(
+        /title:"自定义提示词",open:!1\},\{default:[\w$]+\(\(\)=>\[[\w$]+\("ul",[\w$]+,\[\((?<op>[\w$]+)\(\),(?<bl>[\w$]+)\((?<fg>[\w$]+),null,(?<le>[\w$]+)\(/
+      );
+      const rStr = code.match(
+        /" 留白决定画格之间和页面边缘如何分隔。"\+(?<R>[\w$]+)\(/
+      );
+      if (!rh?.groups?.u || !jh?.groups?.j || !lp?.groups?.op || !lp?.groups?.bl || !lp?.groups?.fg || !lp?.groups?.le || !rStr?.groups?.R) {
+        throw new Error('[patch-comic] Failed to capture Vue render helpers for NAI polling UI');
+      }
+      const { u } = rh.groups;
+      const { j } = jh.groups;
+      const { op, bl, fg, le } = lp.groups;
+      const { R } = rStr.groups;
+
+      const pollingUi =
+        `${u}("div",{key:"bbi-nai-polling-box",style:"margin:10px 0;padding:10px;border:1px solid var(--bbi-border, rgba(128,128,128,.28));border-radius:8px;background:var(--bbi-surface-2, transparent);display:flex;flex-direction:column;gap:8px"},[` +
+        `${u}("label",{class:"bbi-switch-row",style:"margin:0"},[` +
+        `${u}("span",{class:"bbi-field-label"},${R}("多 API 轮询调用（当前有效池："+__npPoolCnt.value+" 个）"),1),` +
+        `${u}("input",{type:"checkbox",class:"bbi-checkbox",checked:${j}(${kStore}).nai.naiPolling===!0,onChange:_ev=>{${j}(${kStore}).nai.naiPolling=_ev.target.checked}},null,40,["checked"])` +
+        `]),` +
+        `${u}("p",{class:"bbi-field-hint",style:"margin:0"},"开启后，每次生图自动轮换调用下方已勾选且填好地址与 Key 的接入点（失败重试自动切换下一个）。点上方「+」可添加多个 API。"),` +
+        `${u}("div",{style:"display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px"},[` +
+        `${u}("span",{class:"bbi-field-label",style:"font-size:12px"},"全部接入点余额与免费额度"),` +
+        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",disabled:__npBusyAll.value,onClick:__npRefreshAll},${R}(__npBusyAll.value?"查询中…":"一键刷新全部余额"),1)` +
+        `]),` +
+        `${u}("div",{style:"display:flex;flex-direction:column;gap:6px"},[(` +
+        `${op}(),${bl}(${fg},null,${le}(${j}(${kStore}).nai.endpoints,_ep=>` +
+        `${u}("div",{key:_ep.id,style:"display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;border:1px solid "+(_ep.id===${r}.value.id?"var(--bbi-accent, #5b8def)":"var(--bbi-border, rgba(128,128,128,.22))")+";background:var(--bbi-surface, transparent);flex-wrap:wrap"},[` +
+        `${u}("input",{type:"checkbox",class:"bbi-checkbox",title:"勾选参与轮询",checked:__npIsOn(_ep.id),onChange:_ev=>__npToggle(_ep.id,_ev.target.checked)},null,40,["checked"]),` +
+        `${u}("button",{type:"button",style:"background:none;border:0;padding:0;cursor:pointer;font-weight:600;color:inherit;text-align:left",title:"点击切换到此接入点编辑",onClick:()=>__npSelectEp(_ep.id)},${R}((_ep.name||"未命名接入点")+(_ep.id===${r}.value.id?" [当前]":"")),1),` +
+        `${u}("span",{style:"flex:1;min-width:160px;font-size:12px;opacity:.88;color:"+(__npBalMap.value[_ep.id]?.error?"var(--bbi-danger, #d32f2f)":"inherit")},${R}(__npFmtBal(__npBalMap.value[_ep.id])),1),` +
+        `${u}("button",{type:"button",class:"bbi-btn bbi-btn-sm",style:"padding:2px 8px;font-size:12px",disabled:!!__npBalMap.value[_ep.id]?.loading,onClick:()=>__npQueryOne(_ep)},${R}(__npBalMap.value[_ep.id]?.loading?"…":"刷新"),1)` +
+        `])),128))])` +
+        `]),`;
+      return `${match}${pollingUi}`;
+    },
+    "NaiPanel render polling & multi-API balance overview",
+    '{endpoint:'
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -597,6 +741,7 @@ function main() {
   code = applyCustomPanelStylesPatch(code);
   code = applyDetailsStateCapturePatch(code);
   code = applyTopSystemPromptPatch(code);
+  code = applyNaiPollingPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -629,7 +774,8 @@ function main() {
     ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
     ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
     ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
-    ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")]
+    ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")],
+    ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")]
   ];
   for (const [name, ok] of assertions) {
     if (!ok) throw new Error(`[patch-comic] Post-patch assertion failed: ${name}`);
@@ -647,7 +793,7 @@ function main() {
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
     }
-    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述，以及置顶系统提示词多方案输入框。";
+    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
     const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
     if (!notes.includes(patchNote)) {
       mf.release_notes = [patchNote, ...notes];
