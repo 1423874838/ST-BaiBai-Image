@@ -1009,31 +1009,29 @@ export function applyEasterEggRedrawButtonPatch(code) {
     "manual:!0,replace:"
   );
 
-  // R5. Add floor button 🎁 (单独重绘彩蛋页) next to 🎨 palette button in Em()
+  // R5. Show "重新生成彩蛋页 tag" button ONLY inside the top-right three-dot menu of cards tagged with <slot>bbi_easter_egg</slot>
   code = replaceOnce(
     code,
-    /const (?<Kw>[\w$]+)="bbi-tag-action",(?<Yw>[\w$]+)="fa-palette";let (?<Sm>[\w$]+)=!1;function (?<spin>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{[\s\S]*?function (?<iB>[\w$]+)\(\)\{[\s\S]*?function (?<Em>[\w$]+)\(\)\{const (?<e2>[\w$]+)=(?<fe>[\w$]+)\(\)\?\.chat;if\(!\k<e2>\)return;const (?<t2>[\w$]+)=(?<Dr>[\w$]+)\(\);for\(const (?<n2>[\w$]+) of document\.querySelectorAll\("#chat \.mes"\)\)\{const (?<s2>[\w$]+)=\k<n2>\.querySelector\("\.extraMesButtons"\);if\(!\k<s2>\)continue;const (?<i2>[\w$]+)=Number\(\k<n2>\.getAttribute\("mesid"\)\),(?<o2>[\w$]+)=!\k<t2>&&Number\.isInteger\(\k<i2>\)&&(?<ki>[\w$]+)\(\k<e2>\[\k<i2>\]\),(?<r2>[\w$]+)=\k<s2>\.querySelector\(`\.\$\{\k<Kw>\}`\);\k<o2>&&!\k<r2>\?\k<s2>\.appendChild\(\k<iB>\(\)\):!\k<o2>&&\k<r2>&&\k<r2>\.dataset\.running!=="1"&&\k<r2>\.remove\(\)\}\}/,
+    /(?<u>[\w$]+)\("button",\{class:"bbi-fab",type:"button",title:"编辑提示词",onClick:[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=(?<G>[\w$]+)=>\{(?<c>[\w$]+)\.value=!1,[\w$]+\(\)\}\)\},\[(?<D>[\w$]+)\((?<re>[\w$]+),\{name:"edit",size:15\}\)\]\),/,
     (match, ...args) => {
-      const { Kw, iB, Em, e2, fe, t2, Dr, n2, s2, i2, o2, ki, r2 } = args.at(-1);
+      const { u, G, c, D, re } = args.at(-1);
       const fn2Match = code.match(/async function (?<fn2>[\w$]+)\([\w$]+,[\w$]+=\{\}\)\{await [\w$]+\([\w$]+,\{manual:!0,replace:/);
-      const storeMatch = code.match(/__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>(?<k>[\w$]+)\.defaultBackend==="nai"\)/);
-      if (!fn2Match?.groups?.fn2 || !storeMatch?.groups?.k) {
-        throw new Error('[patch-comic] Failed to capture _2/k for floor Easter Egg button');
+      const propsMatch = code.match(/\{chatId:(?<tp>[\w$]+)\.chatId,messageId:\k<tp>\.messageId,swipeId:\k<tp>\.swipeId,seq:\k<tp>\.seq,slotId:\k<tp>\.slotId,/);
+      const blkMatch = code.match(/title:"编辑提示词"[\s\S]{0,220}?\?\((?<op>[\w$]+)\(\),(?<bl>[\w$]+)\("button",[\s\S]{0,220}?\):(?<cm>[\w$]+)\("",!0\)/);
+      if (!fn2Match?.groups?.fn2 || !propsMatch?.groups?.tp || !blkMatch?.groups?.op || !blkMatch?.groups?.bl || !blkMatch?.groups?.cm) {
+        throw new Error('[patch-comic] Failed to capture card menu helpers for Easter Egg redraw button');
       }
       const { fn2 } = fn2Match.groups;
-      const { k } = storeMatch.groups;
-      const eggBtnFns =
-        `const __bbiEggCls="bbi-egg-action",__bbiEggIc="fa-gift";` +
-        `function __bbiEggSpin(_el,_on){_el.dataset.running=_on?"1":"",_el.classList.toggle(__bbiEggIc,!_on),_el.classList.toggle("fa-spinner",_on),_el.classList.toggle("fa-spin",_on)}` +
-        `async function __bbiEggClick(_el){if(_el.dataset.running==="1")return;const _id=Number(_el.closest(".mes")?.getAttribute("mesid")),_ctx=${fe}(),_msg=Number.isInteger(_id)?_ctx?.chat?.[_id]:void 0;if(!_ctx||!_msg){toastr.warning("找不到这一楼的消息，请刷新页面后重试","柏宝绘");return}if(!${k}.enabled){toastr.warning("柏宝绘已停用，请先在插件设置里开启","柏宝绘");return}__bbiEggSpin(_el,!0);try{await ${fn2}(_id,{easterEggOnly:!0})}finally{__bbiEggSpin(_el,!1)}}` +
-        `function __bbiMakeEggBtn(){const _el=document.createElement("div");_el.className=\`mes_button fa-solid \${__bbiEggIc} \${__bbiEggCls}\`,_el.title="单独重新生成彩蛋页 tag（插图模式，不影响本楼正文图片）",_el.setAttribute("role","button"),_el.setAttribute("tabindex","0");const _go=()=>{__bbiEggClick(_el)};return _el.addEventListener("click",_go),_el.addEventListener("keydown",_ev=>{(_ev.key==="Enter"||_ev.key===" ")&&(_ev.preventDefault(),_go())}),_el}`;
-      const newEm =
-        `function ${Em}(){const ${e2}=${fe}()?.chat;if(!${e2})return;const ${t2}=${Dr}();for(const ${n2} of document.querySelectorAll("#chat .mes")){const ${s2}=${n2}.querySelector(".extraMesButtons");if(!${s2})continue;const ${i2}=Number(${n2}.getAttribute("mesid")),${o2}=!${t2}&&Number.isInteger(${i2})&&${ki}(${e2}[${i2}]),${r2}=${s2}.querySelector(\`.\${${Kw}}\`),_eb=${s2}.querySelector(\`.\${__bbiEggCls}\`),_showEgg=${o2}&&${k}.defaultBackend==="nai"&&${k}.nai.comicEasterEgg===!0;${o2}&&!${r2}?${s2}.appendChild(${iB}()):!${o2}&&${r2}&&${r2}.dataset.running!=="1"&&${r2}.remove();_showEgg&&!_eb?${s2}.appendChild(__bbiMakeEggBtn()):!_showEgg&&_eb&&_eb.dataset.running!=="1"&&_eb.remove()}}`;
-      const emIdx = match.lastIndexOf(`function ${Em}()`);
-      return match.slice(0, emIdx) + eggBtnFns + newEm;
+      const { tp } = propsMatch.groups;
+      const { op, bl, cm } = blkMatch.groups;
+      const eggMenuBtn =
+        `(${tp}.slotId==="bbi_easter_egg"||(typeof ${tp}.rawTag=="string"&&${tp}.rawTag.includes("<slot>bbi_easter_egg</slot>")))` +
+        `?(${op}(),${bl}("button",{key:"bbi-egg-regen",class:"bbi-fab",type:"button",title:"重新生成彩蛋页 tag（插图模式，不影响本楼正文图片）",onClick:${G}=>{${c}.value=!1,${fn2}(${tp}.messageId,{easterEggOnly:!0})}},[${D}(${re},{name:"sparkles",size:15})]))` +
+        `:${cm}("",!0),`;
+      return `${match}${eggMenuBtn}`;
     },
-    "Floor button 🎁 单独重绘彩蛋页",
-    '"bbi-tag-action"'
+    "Card three-dot menu Easter Egg button (marked bbi_easter_egg only)",
+    'title:"编辑提示词"'
   );
 
   return code;
@@ -1286,7 +1284,7 @@ function main() {
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
     ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")],
     ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
-    ["Standalone Easter Egg redraw button", code.includes("bbi-egg-action") && code.includes("easterEggOnly") && code.includes("bbi_easter_egg")],
+    ["Easter Egg card menu button", code.includes("bbi-egg-regen") && code.includes("easterEggOnly") && code.includes("bbi_easter_egg")],
     ["Easter egg dedicated pass & small-panel rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【独立彩蛋图生成任务（插图模式") && code.includes("【小分格取景约束】")]
   ];
   for (const [name, ok] of assertions) {
