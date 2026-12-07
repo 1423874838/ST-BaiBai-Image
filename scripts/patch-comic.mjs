@@ -990,7 +990,7 @@ export function applyEasterEggRedrawButtonPatch(code) {
         )
         .replace(
           `if(${r})return ${wt}(`,
-          `if(${tArg}.easterEggOnly){const _all=${wt}(${args.at(-1).G2}),_ei=_all.findIndex(_rw=>${Ot}(_rw).slotId==="bbi_easter_egg"),_rawEgg=${bo}(${oe}.images[0]);if(_ei>=0){${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_ei,"force");return ${Qm}(${args.at(-1).G2},_ei,_rawEgg)}${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_all.length,"force");return ${args.at(-1).G2}.trimEnd()+"\\n\\n"+_rawEgg}if(${r})return ${wt}(`
+          `if(${tArg}.easterEggOnly){const _all=${wt}(${args.at(-1).G2}),_rawEgg=${bo}(${oe}.images[0]);let _ei=_all.findIndex(_rw=>${Ot}(_rw).slotId==="bbi_easter_egg");if(_ei<0&&_all.length>0&&${k}.nai.comicMode&&${Ot}(_all[_all.length-1]).renderProfile?.mode==="illustration")_ei=_all.length-1;if(_ei>=0){${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_ei,"force");return ${Qm}(${args.at(-1).G2},_ei,_rawEgg)}${k}.autoTag.autoGenerate&&${xa}(${w},${e},${P},_all.length,"force");return ${args.at(-1).G2}.trimEnd()+"\\n\\n"+_rawEgg}if(${r})return ${wt}(`
         );
     },
     "Ks() surgical replace/append for easterEggOnly",
