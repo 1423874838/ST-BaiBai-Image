@@ -1468,6 +1468,7 @@ function main() {
   code = applyWorldbookWhitelistAndEasterEggPatch(code);
   code = applyDialogueNewlineFixPatch(code);
   code = applyEasterEggRedrawButtonPatch(code);
+  code = applyAiUseCoordsPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
