@@ -1166,19 +1166,19 @@ export function applyAiUseCoordsPatch(code) {
       "Inject __bbiParseCenter helper"
     );
 
-    // 7. Vue UI: add「AI 默认角色位置」switch in NaiPanel → 默认参数
+    // 7. Vue UI: add「AI 默认角色位置」switch in NaiPanel → 默认参数 (anchored to our own bbi-comic-easter-egg block)
     code = replaceOnce(
       code,
-      /(?<hint>(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<u>[\w$]+)\("p",\{class:"bbi-field-hint"\}," 普通插图会在关键词之外给画面和人物补一小段英文描述，方便表达姿势、环境和互动。遇到提示词上限时建议关掉，漫画页使用自己的分镜格式。 ",-1\)\),)(?=\k<u>\("div",[\w$]+,\[\k<u>\("div",[\w$]+,\[\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=\k<u>\("div",\{class:"bbi-field-head"\},\[\k<u>\("span",\{class:"bbi-field-label"\},"竖图尺寸（宽 × 高）"\)\],-1\)\),[\w$]+\(\k<u>\("input",\{class:"bbi-input",type:"text","onUpdate:modelValue":\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.portraitSize=[\w$]+\))/,
+      /(?<u>[\w$]+)\("label",\{key:"bbi-comic-easter-egg",class:"bbi-switch-row"\},\[\k<u>\("span",\{class:"bbi-field-label"\},"彩蛋功能"\),\k<u>\("input",\{type:"checkbox",class:"bbi-checkbox",checked:(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.comicEasterEgg===!0,onChange:_ev=>\{\k<j>\(\k<k>\)\.nai\.comicEasterEgg=_ev\.target\.checked\}\},null,40,\["checked"\]\)\]\),\k<u>\("p",\{key:"bbi-comic-easter-egg-hint",class:"bbi-field-hint"\},"[^"]+"\),/,
       (match, ...args) => {
-        const { hint, u, j, k } = args.at(-1);
+        const { u, j, k } = args.at(-1);
         const sw =
           `${u}("label",{key:"bbi-ai-use-coords",class:"bbi-switch-row"},[` +
           `${u}("span",{class:"bbi-field-label"},"AI 默认角色位置"),` +
           `${u}("input",{type:"checkbox",class:"bbi-checkbox",checked:${j}(${k}).nai.aiUseCoords!==!1,onChange:_ev=>{${j}(${k}).nai.aiUseCoords=_ev.target.checked}},null,40,["checked"])` +
           `]),` +
           `${u}("p",{key:"bbi-ai-use-coords-hint",class:"bbi-field-hint"},"开启时由 NovelAI AI 自动决定角色位置（use_coords: false，与官网默认一致）；关闭时启用漫画/插图精准角色坐标提示词（use_coords: true，按分格区域输出归一化坐标 {x,y}，未指定时按从左到右均匀分布）；彩蛋页固定开启 AI 默认角色位置。"),`;
-        return `${hint}${sw}`;
+        return `${match}${sw}`;
       },
       "Vue UI AI 默认角色位置 switch in NaiPanel"
     );
@@ -1254,6 +1254,32 @@ export function applyAiUseCoordsPatch(code) {
     },
     "Force aiUseCoords:true at NAI generation call site for Easter Egg cards"
   );
+
+  // 12. Preserve aiUseCoords:true inside renderProfile parser (W1) so <render> round-trips cleanly
+  code = replaceOnce(
+    code,
+    /if\(\["illustration","comic-v1","comic-v2"\]\.includes\(String\((?<t>[\w$]+)\.mode\)\)\)return\{mode:\k<t>\.mode,text:\k<t>\.text!==!1\}/,
+    (match, ...args) => {
+      const { t } = args.at(-1);
+      return `if(["illustration","comic-v1","comic-v2"].includes(String(${t}.mode)))return{mode:${t}.mode,text:${t}.text!==!1,...${t}.aiUseCoords===!0?{aiUseCoords:!0}:{}}`;
+    },
+    "Preserve aiUseCoords in renderProfile parser (W1)"
+  );
+
+  // 13. Preserve character center when saving edits in PromptEditor
+  code = replaceOnce(
+    code,
+    /characters:(?<c>[\w$]+)\.value\.map\((?<M>[\w$]+)=>\(\{name:(?<f>[\w$]+)\(\k<M>\.name\),tag:\/\^\\s\*Text:\/im\.test\(\k<M>\.tag\)\?\k<M>\.tag\.trim\(\)\.replace\(\/\\r\\n\?\/g,`[\r\n]+`\):\k<f>\(\k<M>\.tag\),nl:\k<f>\(\k<M>\.nl\),\.\.\.\k<M>\.negative\?\.trim\(\)\?\{negative:\k<f>\(\k<M>\.negative\)\}:\{\}\}\)\)\.filter\(\k<M>=>\k<M>\.name&&\k<M>\.tag\)/,
+    (match, ...args) => {
+      const { M, f } = args.at(-1);
+      return match.replace(
+        `{negative:${f}(${M}.negative)}:{}`,
+        `{negative:${f}(${M}.negative)}:{},...${M}.center!==void 0?{center:${M}.center}:{}`
+      );
+    },
+    "Preserve character center in PromptEditor save"
+  );
+
   return code;
 }
 
