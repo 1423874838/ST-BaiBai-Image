@@ -1037,6 +1037,227 @@ export function applyEasterEggRedrawButtonPatch(code) {
   return code;
 }
 
+export function applyAiUseCoordsPatch(code) {
+  if (code.includes("aiUseCoords:!0") && code.includes("__bbiParseCenter") && code.includes("【漫画分格角色坐标精准定位规范（AI默认角色位置已关闭）】")) {
+    console.log("SKIP [AI default character position & comic coordinate prompt patch already applied]");
+    return code;
+  }
+
+  const COMIC_COORDS_RULE =
+    "【漫画分格角色坐标精准定位规范（AI默认角色位置已关闭）】\n" +
+    "当前已关闭「AI 默认角色位置」（NAI 将以 use_coords: true 按坐标绘制每个角色），因此必须为 characters[] 中每一条人物对象补充精确的 \"center\" 字段：\n" +
+    "1. 格式规范：\"center\":{\"x\":0.280,\"y\":0.200}（归一化小数 0.000–1.000，保留 2~3 位小数；x 为页面从左到右，y 为页面从上到下）。\n" +
+    "2. 格×角色槽坐标映射铁律（必须严格落在对应画格的几何区域内，与 Base 分格布局句完全一致）：\n" +
+    "   - 顶排双格：左上格 x≈0.220–0.320, y≈0.160–0.260（如 {\"x\":0.280,\"y\":0.200}）；右上格 x≈0.680–0.780, y≈0.160–0.260（如 {\"x\":0.720,\"y\":0.200}）。\n" +
+    "   - 中排画格：y≈0.460–0.560，x 按该格在页面中的左/中/右位置分配（如中左小格 {\"x\":0.250,\"y\":0.520}，中右大格 {\"x\":0.680,\"y\":0.520}）。\n" +
+    "   - 底部通栏大格：y≈0.740–0.840；单人居中 x≈0.500；双人同格采用左右+轻微高低错落（如左下 {\"x\":0.260,\"y\":0.820}、右上 {\"x\":0.740,\"y\":0.740}），既拉开景深又为上方对白气泡留空。\n" +
+    "   - 竖向单大格或竖图双人贴近互动：采用一高一低斜向错落坐标（如 {\"x\":0.350,\"y\":0.580} 与 {\"x\":0.680,\"y\":0.420}），避免头部重叠并留出气泡空间。\n" +
+    "3. 同格多人防重叠：同一画格内 ≥2 名角色时，横向间距须 ≥0.26（且可错开 y 轴 0.06–0.14 表现前后/高低差），严禁两名角色坐标重叠或漂移出所属画格。\n" +
+    "4. 思考块坐标对账：输出 JSON 前，先在 <thinking> 中逐格列出「格×角色坐标映射」（如 格1(左上) char_1{0.280,0.200} | 格2(右上) char_2{0.720,0.200} | 格4(底通栏) char_3{0.260,0.820}、char_4{0.740,0.740}），核对无越界、无撞车后再输出 JSON。";
+
+  const ILLUST_COORDS_RULE =
+    "\n\n[Character Coordinates (AI Default Position OFF)]\n" +
+    "Because AI Default Character Position is turned OFF (use_coords: true), include a \"center\" field formatted as {\"x\":0.350,\"y\":0.580} (normalized 0.000-1.000, x = left-to-right, y = top-to-bottom) for every item in characters[]:\n" +
+    "- Solo character: {\"x\":0.500,\"y\":0.500} (or slightly off-center for dynamic framing).\n" +
+    "- 2 characters in vertical/portrait framing: stagger both x and y (e.g., {\"x\":0.350,\"y\":0.580} and {\"x\":0.680,\"y\":0.420}) for clear depth and headroom.\n" +
+    "- 2+ characters side-by-side: separate horizontally by at least 0.26 (e.g., 0.280 / 0.720) with subtle vertical stagger if heights or depths differ.";
+
+  if (!code.includes("aiUseCoords:!0")) {
+    // 1. Default NAI setting: aiUseCoords: true (matching st-chatu8 AI_use_coords default true)
+    code = replaceOnce(
+      code,
+      /comicAntiPossession:!1,/,
+      "aiUseCoords:!0,comicAntiPossession:!1,",
+      "Default NAI aiUseCoords"
+    );
+
+    // 2. Normalize aiUseCoords in NAI settings normalizer
+    code = replaceOnce(
+      code,
+      /comicAntiPossession:typeof (?<s>[\w$]+)\.comicAntiPossession=="boolean"\?\k<s>\.comicAntiPossession:(?<t>[\w$]+)\.comicAntiPossession,/,
+      (match, ...args) => {
+        const { s, t } = args.at(-1);
+        return `aiUseCoords:typeof ${s}.aiUseCoords=="boolean"?${s}.aiUseCoords:${t}.aiUseCoords,${match}`;
+      },
+      "Normalize NAI aiUseCoords"
+    );
+
+    // 3. Preserve optional center field in <bbi_image> <characters> JSON parser
+    code = replaceOnce(
+      code,
+      /const (?<C>[\w$]+)=(?<T>[\w$]+),(?<L>[\w$]+)=(?<t>[\w$]+)\(typeof \k<C>\.name=="string"\?\k<C>\.name:""\),(?<V>[\w$]+)=\([\w$]+=>[\s\S]{1,120}\)\(typeof \k<C>\.tag=="string"\?\k<C>\.tag:""\),(?<N>[\w$]+)=\k<t>\(typeof \k<C>\.nl=="string"\?\k<C>\.nl:""\),(?<W>[\w$]+)=\k<t>\(typeof \k<C>\.negative=="string"\?\k<C>\.negative:""\);return \k<L>&&\k<V>\?\[\{name:\k<L>,tag:\k<V>,nl:\k<N>,\.\.\.\k<W>\?\{negative:\k<W>\}:\{\}\}\]:\[\]/,
+      (match, ...args) => {
+        const { C, L, V, N, W } = args.at(-1);
+        return match.replace(
+          `{name:${L},tag:${V},nl:${N},...${W}?{negative:${W}}:{}}`,
+          `{name:${L},tag:${V},nl:${N},...${W}?{negative:${W}}:{},...${C}.center!==void 0?{center:${C}.center}:{}}`
+        );
+      },
+      "Preserve character center in <bbi_image> parser"
+    );
+
+    // 4. Preserve optional center / centers / coordinates field in LLM JSON characters parser
+    code = replaceOnce(
+      code,
+      /for\(const (?<m>[\w$]+) of\["negative","outfit","wardrobe","outfitView","panel"\]\)if\(typeof (?<a>[\w$]+)\[\k<m>\]=="string"\)try\{const (?<S>[\w$]+)=(?<Ds>[\w$]+)\(\k<a>\[\k<m>\],`characters\[\$\{(?<o>[\w$]+)\}\]\.\$\{\k<m>\}`\s*,(?<t>[\w$]+)\);\(\k<S>\|\|\k<m>==="outfit"\|\|\k<m>==="wardrobe"\|\|\k<m>==="outfitView"\)&&\((?<p>[\w$]+)\[\k<m>\]=\k<S>\)\}catch\{\}/,
+      (match, ...args) => {
+        const { a, p } = args.at(-1);
+        return `${match}const _rc=${a}.center??${a}.centers??${a}.coordinates;if(_rc!==void 0&&_rc!==null&&_rc!=="")${p}.center=_rc;`;
+      },
+      "Preserve character center in LLM JSON parser"
+    );
+
+    // 5. Append normalized coordinate rule to naiV5Spec (illustration mode) when aiUseCoords is OFF (false)
+    code = replaceOnce(
+      code,
+      /(?<l>[\w$]+)=\((?<s>[\w$]+)\.nai\.comicExtraRules\?\?""\)\.trim\(\);return \k<l>&&\((?<a>[\w$]+)\+=`[\s\S]{1,220}\$\{\k<l>\}`\),\k<a>\}const (?<o>[\w$]+)=(?<n>[\w$]+)\?\((?<e>[\w$]+)\.prompts\?\.naiV5Spec\?\?""\)\.trim\(\)\|\|(?<tv>[\w$]+):\((?:\k<e>)\.prompts\?\.naiSpec\?\?""\)\.trim\(\)\|\|(?<xS>[\w$]+),(?<r>[\w$]+)=(?<ll>[\w$]+)\(\k<o>,(?<t>[\w$]+)\);return \k<n>\?`\$\{\k<r>\}\n\$\{(?<Zv>[\w$]+)\}`:\k<r>/,
+      (match, ...args) => {
+        const { s, n, r, Zv } = args.at(-1);
+        const oldRet = `return ${n}?\`\${${r}}\n\${${Zv}}\`:${r}`;
+        const newRet = `const _coordHint=${n}&&${s}?.nai?.aiUseCoords===!1?${JSON.stringify(ILLUST_COORDS_RULE)}:"";return ${n}?\`\${${r}}\${_coordHint}\n\${${Zv}}\`:${r}`;
+        if (!match.includes(oldRet)) {
+          throw new Error("[patch-comic] Unexpected naiV5Spec return statement");
+        }
+        return match.replace(oldRet, newRet);
+      },
+      "Inject coordinate instruction in naiV5Spec when aiUseCoords is OFF"
+    );
+
+    // 6. NAI request payload builder: inject __bbiParseCenter helper & toggle use_coords / centers / characterPrompts
+    const helperCode =
+      `function __bbiParseCenter(v){` +
+      `if(v==null||v==="")return null;` +
+      `const _cl=n=>Number(Math.min(1,Math.max(0,n)).toFixed(3));` +
+      `if(Array.isArray(v)&&v.length>=2){const x=parseFloat(v[0]),y=parseFloat(v[1]);if(!isNaN(x)&&!isNaN(y))return{x:_cl(x),y:_cl(y)};return null}` +
+      `if(typeof v=="object"){const x=parseFloat(v.x??v.X),y=parseFloat(v.y??v.Y);if(!isNaN(x)&&!isNaN(y))return{x:_cl(x),y:_cl(y)};return null}` +
+      `if(typeof v!="string")return null;` +
+      `const s=v.trim();if(!s)return null;` +
+      `try{if((s.startsWith("[")&&s.endsWith("]"))||(s.startsWith("{")&&s.endsWith("}"))){const j=JSON.parse(s);const r=__bbiParseCenter(j);if(r)return r}}catch{}` +
+      `const cm=s.match(/^[\\[\\{\\(\\s]*(?:['"]?x['"]?\\s*[:=]\\s*)?([-+]?[0-9.]+)\\s*[,，\\s]\\s*(?:['"]?y['"]?\\s*[:=]\\s*)?([-+]?[0-9.]+)[\\]\\}\\)\\s]*$/i);` +
+      `if(cm){const x=parseFloat(cm[1]),y=parseFloat(cm[2]);if(!isNaN(x)&&!isNaN(y))return{x:_cl(x),y:_cl(y)}}` +
+      `const gm=s.match(/([a-e])([1-5])/i);` +
+      `if(gm){const col={a:.1,b:.3,c:.5,d:.7,e:.9},row={1:.1,2:.3,3:.5,4:.7,5:.9};return{x:col[gm[1].toLowerCase()]??.5,y:row[parseInt(gm[2],10)]??.5}}` +
+      `return null}`;
+
+    code = replaceOnce(
+      code,
+      /(?<prefix>normalize_reference_strength_multiple:(?<e>[\w$]+)\.normalizeRefStrength,)use_coords:!1\};if\((?<Al>[\w$]+)\(\k<e>\.model\)\)(?<p>[\w$]+)\.sm=!1,\k<p>\.sm_dyn=!1,\k<p>\.reference_image_multiple=\[\],\k<p>\.reference_information_extracted_multiple=\[\];else\{\k<p>\.reference_image_multiple_cached=\[\];const (?<h>[\w$]+)=\k<e>\.comicMode&&(?<vn>[\w$]+)\(\k<e>\.model\),(?<w>[\w$]+)=(?<a>[\w$]+)\?(?<fb>[\w$]+)\((?<kl>[\w$]+)\(\k<a>\)\):(?<t>[\w$]+)\.characters\?\?\[\],(?<x>[\w$]+)=(?<Cl>[\w$]+)\(\k<e>\.model\)\?\k<w>\.map\((?<m>[\w$]+)=>\(\{char_caption:(?<Tk>[\w$]+)\(\k<h>&&\k<e>\.comicDialogue===!1\?\{\.\.\.\k<m>,tag:(?<pu>[\w$]+)\(\k<m>\.tag\),nl:\k<pu>\(\k<m>\.nl\)\}:\k<m>\),centers:\[\{x:\.5,y:\.5\}\]\}\)\):\[\];\k<p>\.characterPrompts=\[\],\k<p>\.v4_prompt=\{caption:\{base_caption:(?<r>[\w$]+),char_captions:\k<x>\},use_coords:!1,use_order:!0\},\k<p>\.v4_negative_prompt=\{caption:\{base_caption:(?<l>[\w$]+),char_captions:\k<x>\.map\(\(\k<m>,(?<S>[\w$]+)\)=>\(\{char_caption:(?<f>[\w$]+)\?"":\k<w>\[\k<S>\]\?\.negative\?\.trim\(\)\?\?"",centers:\[\{x:\.5,y:\.5\}\]\}\)\)\},legacy_uc:!1\}\}/,
+      (match, ...args) => {
+        const { prefix, e, Al, p, h, vn, w, a, fb, kl, t, x, Cl, m, Tk, pu, r, l, S, f } = args.at(-1);
+        return (
+          `${prefix}use_coords:${e}.aiUseCoords===!1};` +
+          `if(${Al}(${e}.model))${p}.sm=!1,${p}.sm_dyn=!1,${p}.reference_image_multiple=[],${p}.reference_information_extracted_multiple=[];` +
+          `else{${p}.reference_image_multiple_cached=[];` +
+          `const _useCoords=${e}.aiUseCoords===!1,${h}=${e}.comicMode&&${vn}(${e}.model),${w}=${a}?${fb}(${kl}(${a})):${t}.characters??[],` +
+          `${x}=${Cl}(${e}.model)?${w}.map((${m},_ci)=>{const _cc=_useCoords?(__bbiParseCenter(${m}.center??${m}.centers??${m}.coordinates)??(${w}.length<=1?{x:.5,y:.5}:{x:Number(((_ci+1)/(${w}.length+1)).toFixed(3)),y:.5})):{x:.5,y:.5};return{char_caption:${Tk}(${h}&&${e}.comicDialogue===!1?{...${m},tag:${pu}(${m}.tag),nl:${pu}(${m}.nl)}:${m}),centers:[_cc]}}):[];` +
+          `${p}.characterPrompts=_useCoords?${x}.map((${m},${S})=>({prompt:${m}.char_caption,uc:${f}?"":${w}[${S}]?.negative?.trim()??"",center:${m}.centers[0],enabled:!0})):[],` +
+          `${p}.v4_prompt={caption:{base_caption:${r},char_captions:${x}},use_coords:_useCoords,use_order:!0},` +
+          `${p}.v4_negative_prompt={caption:{base_caption:${l},char_captions:${x}.map((${m},${S})=>({char_caption:${f}?"":${w}[${S}]?.negative?.trim()??"",centers:${m}.centers}))},legacy_uc:!1}}`
+        );
+      },
+      "NAI payload use_coords / centers / characterPrompts"
+    );
+
+    // Inject __bbiParseCenter helper right before NAI payload builder
+    code = replaceOnce(
+      code,
+      /(?=function [\w$]+\([\w$]+,[\w$]+\)\{const [\w$]+=[\w$]+\.size\?\?"portrait")/,
+      `${helperCode}`,
+      "Inject __bbiParseCenter helper"
+    );
+
+    // 7. Vue UI: add「AI 默认角色位置」switch in NaiPanel → 默认参数
+    code = replaceOnce(
+      code,
+      /(?<hint>(?<cache>[\w$]+)\[\d+\]\|\|\(\k<cache>\[\d+\]=(?<u>[\w$]+)\("p",\{class:"bbi-field-hint"\}," 普通插图会在关键词之外给画面和人物补一小段英文描述，方便表达姿势、环境和互动。遇到提示词上限时建议关掉，漫画页使用自己的分镜格式。 ",-1\)\),)(?=\k<u>\("div",[\w$]+,\[\k<u>\("div",[\w$]+,\[\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=\k<u>\("div",\{class:"bbi-field-head"\},\[\k<u>\("span",\{class:"bbi-field-label"\},"竖图尺寸（宽 × 高）"\)\],-1\)\),[\w$]+\(\k<u>\("input",\{class:"bbi-input",type:"text","onUpdate:modelValue":\k<cache>\[\d+\]\|\|\(\k<cache>\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.portraitSize=[\w$]+\))/,
+      (match, ...args) => {
+        const { hint, u, j, k } = args.at(-1);
+        const sw =
+          `${u}("label",{key:"bbi-ai-use-coords",class:"bbi-switch-row"},[` +
+          `${u}("span",{class:"bbi-field-label"},"AI 默认角色位置"),` +
+          `${u}("input",{type:"checkbox",class:"bbi-checkbox",checked:${j}(${k}).nai.aiUseCoords!==!1,onChange:_ev=>{${j}(${k}).nai.aiUseCoords=_ev.target.checked}},null,40,["checked"])` +
+          `]),` +
+          `${u}("p",{key:"bbi-ai-use-coords-hint",class:"bbi-field-hint"},"开启时由 NovelAI AI 自动决定角色位置（use_coords: false，与官网默认一致）；关闭时启用漫画/插图精准角色坐标提示词（use_coords: true，按分格区域输出归一化坐标 {x,y}，未指定时按从左到右均匀分布）；彩蛋页固定开启 AI 默认角色位置。"),`;
+        return `${hint}${sw}`;
+      },
+      "Vue UI AI 默认角色位置 switch in NaiPanel"
+    );
+  } else {
+    // Upgrade existing v1 naiV5Spec hint & UI hint in-place if upgrading from v1
+    code = code.replace(
+      /const _coordHint=([\w$]+)&&([\w$]+)\?\.nai\?\.aiUseCoords===!1\?"\\n\\n\[Character Coordinates \(AI Default Position OFF\)\][^"]*":"";/,
+      `const _coordHint=$1&&$2?.nai?.aiUseCoords===!1?${JSON.stringify(ILLUST_COORDS_RULE)}:"";`
+    );
+    code = code.replace(
+      `"开启时由 NovelAI AI 自动决定角色位置（use_coords: false，与官网默认一致）；关闭时启用坐标定位（use_coords: true），自动让 LLM 输出角色 5×5 网格坐标（a1–e5），未指定时按从左到右均匀分布。"`,
+      `"开启时由 NovelAI AI 自动决定角色位置（use_coords: false，与官网默认一致）；关闭时启用漫画/插图精准角色坐标提示词（use_coords: true，按分格区域输出归一化坐标 {x,y}，未指定时按从左到右均匀分布）；彩蛋页固定开启 AI 默认角色位置。"`
+    );
+  }
+
+  // 8. Inject Comic Mode precise character coordinate prompt in simple comic mode (xC / q$) when aiUseCoords === false
+  code = replaceOnce(
+    code,
+    /(?<t>[\w$]+)\.comicColorMode==="monochrome"\?"【色彩\(黑白漫画脱色\)】[^"]+":"【色彩】[^"]+"\];(?<arr>[\w$]+)\.push\("【小分格取景约束】[^"]+","【彩蛋隔离】[^"]+"\);/,
+    (match, ...args) => {
+      const { t, arr } = args.at(-1);
+      return `${match}if(${t}.aiUseCoords===!1)${arr}.push(${JSON.stringify(COMIC_COORDS_RULE)});`;
+    },
+    "Inject comic coordinate rules in simple comic mode (q$)"
+  );
+
+  // 9. Include example center coords in simple comic mode JSON example wrapper when aiUseCoords === false
+  code = replaceOnce(
+    code,
+    /(if\((?<t>[\w$]+)\.comicDialogue!==!1\)\{if\(!\/chinese text\/i\.test\(_img\.tag\)\)_img\.tag\+=", text, chinese text";if\(_img\.characters\?\.\[0\]&&!\/Text:\/i\.test\(_img\.characters\[0\]\.tag\)\)_img\.characters\[0\]\.tag\+=[^}]+\})/,
+    (match, ...args) => {
+      const { t } = args.at(-1);
+      return `${match}if(${t}.aiUseCoords===!1&&Array.isArray(_img.characters)){_img.characters.forEach((_c,_i)=>{if(!_c.center)_c.center=_i===0?{x:.28,y:.2}:{x:.72,y:.2}})}`;
+    },
+    "Inject example center coords in simple comic mode example JSON"
+  );
+
+  // 10. Inject Comic Mode precise character coordinate prompt in full comic mode (SC / K$) when aiUseCoords === false
+  code = replaceOnce(
+    code,
+    /(?<a>[\w$]+)\+=[^+]+\+"【小分格取景约束】[^"]+"\+[^+]+\+"【彩蛋隔离】[^"]+";(?=\k<a>\+=[^+]+\+"【正文状态与空间分段捕捉[\s\S]{1,4000}const [\w$]+=\((?<s>[\w$]+)\.nai\.comicExtraRules\?\?""\)\.trim\(\))/,
+    (match, ...args) => {
+      const { a, s } = args.at(-1);
+      return `${match}if(${s}?.nai?.aiUseCoords===!1)${a}+=${JSON.stringify("\n\n"+COMIC_COORDS_RULE)};`;
+    },
+    "Inject comic coordinate rules in full comic mode (K$)"
+  );
+
+  // 11. Easter Egg page ALWAYS forces AI default character position ON (aiUseCoords: true)
+  // 11a. In dedicated Easter Egg tag-generation pass: force aiUseCoords:!0 in _eggN and renderProfile
+  code = replaceOnce(
+    code,
+    /const _eggN=\{\.\.\.(?<N>[\w$]+),nai:\{\.\.\.\k<N>\.nai,comicMode:!1\}\};/,
+    (match, ...args) => {
+      const { N } = args.at(-1);
+      return `const _eggN={...${N},nai:{...${N}.nai,comicMode:!1,aiUseCoords:!0}};`;
+    },
+    "Force aiUseCoords:true in Easter Egg tag-generation pass"
+  );
+  code = replaceOnce(
+    code,
+    /_ep\.images\[0\]\.renderProfile=\{mode:"illustration",text:!1\};/,
+    `_ep.images[0].renderProfile={mode:"illustration",text:!1,aiUseCoords:!0};`,
+    "Mark Easter Egg renderProfile with aiUseCoords:true"
+  );
+  // 11b. At NAI image generation call site (Nk): force aiUseCoords:!0 whenever card is Easter Egg
+  code = replaceOnce(
+    code,
+    /await (?<Nk>[\w$]+)\((?<e>[\w$]+)\.renderProfile\?(?<G1>[\w$]+)\((?<s>[\w$]+)\.nai,\k<e>\.renderProfile\):\k<s>\.nai,\{prompt:\k<e>\.prompt,/,
+    (match, ...args) => {
+      const { Nk, e, G1, s } = args.at(-1);
+      return `await ${Nk}((()=>{const _nc=${e}.renderProfile?${G1}(${s}.nai,${e}.renderProfile):${s}.nai;return(${e}.slotId==="bbi_easter_egg"||${e}.renderProfile?.aiUseCoords===!0)?{..._nc,aiUseCoords:!0}:_nc})(),{prompt:${e}.prompt,`;
+    },
+    "Force aiUseCoords:true at NAI generation call site for Easter Egg cards"
+  );
+  return code;
+}
+
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -1285,6 +1506,7 @@ function main() {
     ["Female bust size recitation & tag rule", code.includes("本张图女角色胸部大小：") && code.includes("flat chest")],
     ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
     ["Easter Egg card menu button", code.includes("bbi-egg-regen") && code.includes("easterEggOnly") && code.includes("bbi_easter_egg")],
+    ["AI default character position switch & comic coords", code.includes("aiUseCoords:!0") && code.includes("__bbiParseCenter") && code.includes("AI 默认角色位置") && code.includes("use_coords:_useCoords") && code.includes("【漫画分格角色坐标精准定位规范（AI默认角色位置已关闭）】") && code.includes("comicMode:!1,aiUseCoords:!0")],
     ["Easter egg dedicated pass & small-panel rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【独立彩蛋图生成任务（插图模式") && code.includes("【小分格取景约束】")]
   ];
   for (const [name, ok] of assertions) {
