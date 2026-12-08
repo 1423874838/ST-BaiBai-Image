@@ -1155,12 +1155,12 @@ export function applyAiUseCoordsPatch(code) {
           `${prefix}use_coords:${e}.aiUseCoords===!1};` +
           `if(${Al}(${e}.model))${p}.sm=!1,${p}.sm_dyn=!1,${p}.reference_image_multiple=[],${p}.reference_information_extracted_multiple=[];` +
           `else{${p}.reference_image_multiple_cached=[];` +
-          `const _useCoords=${e}.aiUseCoords===!1,${h}=${e}.comicMode&&${vn}(${e}.model),${w}=${a}?${fb}(${kl}(${a})):${t}.characters??[],` +
+          `const _useCoords=${e}.aiUseCoords===!1,${h}=${e}.comicMode&&${vn}(${e}.model),${w}=${a}?${fb}(${kl}(${a})):${t}.characters??[];` +
           `const _isSfx=_c=>/^sfx(?:_\\d+)?$/i.test(String(_c?.name??"").trim())||(/\\bsound\\s+effects?\\b/i.test(String(_c?.tag??""))&&!/\\bspeech\\s+bubble\\b|\\bthought\\s+bubble\\b/i.test(String(_c?.tag??"")));` +
           `const _sfxNeg="speech bubble, thought bubble, dialogue box, black speech bubble, pink speech bubble, white speech bubble, oval, person, 1girl, 1boy, face";` +
           `const _slotUc=_c=>{const _u=_c?.negative?.trim()??"";return _isSfx(_c)?(_u?_u+", "+_sfxNeg:_sfxNeg):_u};` +
           `const _fmtCap=(_c,_raw)=>{if(!_isSfx(_c)||/-1\\.5::speech bubble::/i.test(_raw))return _raw;const _ti=_raw.search(/(?:^|\\n)Text:/i);const _negW=", -1.5::speech bubble::, -1.5::thought bubble::, -1.5::dialogue box::";return _ti>=0?_raw.slice(0,_ti)+_negW+_raw.slice(_ti):_raw+_negW};` +
-          `${x}=${Cl}(${e}.model)?${w}.map((${m},_ci)=>{const _cc=_useCoords?(__bbiParseCenter(${m}.center??${m}.centers??${m}.coordinates)??(${w}.length<=1?{x:.5,y:.5}:{x:Number(((_ci+1)/(${w}.length+1)).toFixed(3)),y:.5})):{x:.5,y:.5};const _cap=${Tk}(${h}&&${e}.comicDialogue===!1?{...${m},tag:${pu}(${m}.tag),nl:${pu}(${m}.nl)}:${m});return{char_caption:_fmtCap(${m},_cap),centers:[_cc]}}):[];` +
+          `const ${x}=${Cl}(${e}.model)?${w}.map((${m},_ci)=>{const _cc=_useCoords?(__bbiParseCenter(${m}.center??${m}.centers??${m}.coordinates)??(${w}.length<=1?{x:.5,y:.5}:{x:Number(((_ci+1)/(${w}.length+1)).toFixed(3)),y:.5})):{x:.5,y:.5};const _cap=${Tk}(${h}&&${e}.comicDialogue===!1?{...${m},tag:${pu}(${m}.tag),nl:${pu}(${m}.nl)}:${m});return{char_caption:_fmtCap(${m},_cap),centers:[_cc]}}):[];` +
           `${p}.characterPrompts=_useCoords?${x}.map((${m},${S})=>({prompt:${m}.char_caption,uc:${f}?"":_slotUc(${w}[${S}]),center:${m}.centers[0],enabled:!0})):[],` +
           `${p}.v4_prompt={caption:{base_caption:${r},char_captions:${x}},use_coords:_useCoords,use_order:!0},` +
           `${p}.v4_negative_prompt={caption:{base_caption:${l},char_captions:${x}.map((${m},${S})=>({char_caption:${f}?"":_slotUc(${w}[${S}]),centers:${m}.centers}))},legacy_uc:!1}}`
