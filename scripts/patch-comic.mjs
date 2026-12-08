@@ -871,7 +871,7 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
   // E4. UI in「默认参数」menu (NaiPanel): add 彩蛋功能 switch right after「插图提示词附加英文描述」
   code = replaceOnce(
     code,
-    /title:"默认参数",open:!1\},\{default:(?<Ve>[\w$]+)\(\(\)=>\[(?<u>[\w$]+)\("div",[\s\S]*?"插图提示词附加英文描述",-1\)\),[\w$]+\(\k<u>\("input",\{"onUpdate:modelValue":[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.naturalLanguage=[\w$]+\),type:"checkbox",class:"bbi-checkbox"\},null,512\),\[\[[\w$]+,\k<j>\(\k<k>\)\.nai\.naturalLanguage\]\]\)\]\),/,
+    /(?<u>[\w$]+)\("div",[\w$]+,\[\k<u>\("div",[\w$]+,\[[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=\k<u>\("div",\{class:"bbi-field-head"\},\[\k<u>\("span",\{class:"bbi-field-label"\},"竖图尺寸（宽 × 高）"\)\],-1\)\),[\w$]+\(\k<u>\("input",\{class:"bbi-input",type:"text","onUpdate:modelValue":[\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=[\w$]+=>(?<j>[\w$]+)\((?<k>[\w$]+)\)\.nai\.portraitSize=[\w$]+\)/,
     (match, ...args) => {
       const { u, j, k } = args.at(-1);
       const eeUi =
@@ -880,10 +880,10 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
         `${u}("input",{type:"checkbox",class:"bbi-checkbox",checked:${j}(${k}).nai.comicEasterEgg===!0,onChange:_ev=>{${j}(${k}).nai.comicEasterEgg=_ev.target.checked}},null,40,["checked"])` +
         `]),` +
         `${u}("p",{key:"bbi-comic-easter-egg-hint",class:"bbi-field-hint"},"开启后，在设定的生图数量基础上，在正文末尾额外输出 1 页彩蛋页（内容严格遵循附加世界书中的【本轮彩蛋灵感】）；关闭时自动忽略【本轮彩蛋灵感】。"),`;
-      return `${match}${eeUi}`;
+      return `${eeUi}${match}`;
     },
     "NaiPanel 默认参数 UI 彩蛋功能 switch",
-    '"默认参数"'
+    '"竖图尺寸（宽 × 高）"'
   );
 
   return code;
