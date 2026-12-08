@@ -18,20 +18,21 @@ const DIALOGUE_CONTRACT = [
   "1. 对白语言：对白、心声、旁白、拟音一律写成简体中文并写入对应段末的 Text:（正文为其他语种时先译成自然简体中文，保留原意、语气与标点节奏；不出现日文假名或繁体字，拟音用中文拟声词）。本页任一段含 Text: 时，Base 行必须写 text, chinese text；整页无 Text: 时不写。",
   "2. 标记转译与排版方向：气泡与文字类型词只用 speech bubble、thought bubble、narration、sound effects；语气写在人物段用 shouting、whispering、trembling；文字方向只用 縦書き、横書き。对话→speech bubble, 縦書き（强烈语气/怒喊加 shouting，耳语加 whispering，发抖加 trembling）；思考/心声→thought bubble, 縦書き；音效/拟音→sound effects（不加气泡）；客观叙述/时空提示→narration, 横書き（禁止塞入抒情描写）。对白与心声按日漫 縦書き（列序右→左）；旁白框、屏幕/信件道具字及外语对白用 横書き。每条预期气泡须在 Text: 之前的视觉部分写明 縦書き 或 横書き，不可省略；縦書き/横書き、气泡说明与编号绝不写进 Text:。",
   "3. 气泡外形、位置与指向：类型词表达不了的气泡形状、位置与尾向用英文完整句描述（对白靠近发言人、尾巴指向嘴巴，如 The speech bubble is in the upper right of the panel, and its tail points to her mouth.；心声尾巴指向头部；旁白与拟音无尾；远处声音加 The speech bubble has a dashed outline.；电话/广播/机械音加 The speech bubble is rectangular.；画外对白加 The speech bubble sits on the panel edge, and its tail points out of the panel.；无尾声源/画外音加 The speech bubble has no tail.；同一人物连续紧密两句加 The two speech bubbles are connected.）。同格多条文字按先读居右上、后读居左下排列，文字区让开脸与主动作。",
-  "4. 原句落格、对话拆分与归属：保留正文对白、心声、独立拟音的原句文字、标点、归属与出现顺序；转译时剥掉外层「」**【】{}()等符号，Text: 后直接跟文本、严禁外包任何引号括号，Text: 后不得再追加任何视觉标签。若一句对白包含多段停顿或不是一口气说出的多段话，必须拆成多句（如「你好，我是工藤新一。」→拆为「你好」与「我是工藤新一。」）。同格同一人物多句对白共用一个 characters[] 条目，在 Text: 前的视觉部分写明多泡阅读次序与位置，Text: 后多句以空行(\\n\\n)分隔。可见人物的对白与心声归入该人物 characters[].tag 末尾的 \\nText:；旁白、拟音与画外对白归入 Base 行 tag 末尾的 \\nText:，不建立人物槽位。"
+  "4. 台词精简、拆分与归属：只提取当段核心台词，单个气泡内最多 12 个字，保留原意、语气、归属与出现顺序；转译时剥掉外层「」**【】{}()等符号，Text: 后直接跟文本、严禁外包任何引号括号，Text: 后不得再追加任何视觉标签。若一句对白包含多段停顿或不是一口气说出的多段话，必须拆成多句（如「你好，我是工藤新一。」→拆为「你好」与「我是工藤新一。」）。同格同一人物多句对白共用一个 characters[] 条目，在 Text: 前的视觉部分写明多泡阅读次序（先读居右上、后读居左下）与位置，Text: 后多句以空行(\\n\\n)分隔。可见人物的对白与心声归入该人物 characters[].tag 末尾的 \\nText:；旁白、拟音与画外对白归入 Base 行 tag 末尾的 \\nText:，不建立人物槽位。",
+  "5. 气泡颜色与发言人发色严格绑定（黑白漫画模式时忽略此条）：谁说的话/谁的心声，就只能使用该发言人自己的发色作为气泡颜色（如粉发→pink、黑发→black、棕发→brown、金发→yellow、蓝发→blue 等），气泡内文字使用高对比度颜色（深色气泡配 white text，浅色气泡配 black text，例如 black speech bubble with white text / pink speech bubble with black text / brown speech bubble with white text）。落笔前必须逐格核对每个 characters[] 条目：确认该条目里的气泡颜色与当前角色自身发色完全一致，且英文位置尾向句中的气泡颜色词与标签一致，严禁把双方的气泡颜色写反或张冠李戴。"
 ].join("\n");
 
 const DIALOGUE_V2_ADDENDUM = [
   "【对白气泡 V2 输出格式补充】",
   "- Base 行(tag):本页任一段含 Text: 时，在 Base 行视觉词末尾写 text, chinese text；若存在旁白、独立拟音或画外对白，在 Base 视觉末尾写 narration, 横書き / sound effects / 画外 speech bubble 位置英文句，再于最末尾换行写 \\nText: 简体中文原文（多句空行 \\n\\n 分隔），其余视觉部分保持单行。",
-  "- characters[].tag:该人物本格有对白或心声时，在视觉标签末尾写 speech bubble 或 thought bubble、縦書き(外语对白用 横書き)、必要语气词及位置尾向英文完整句，再换行写 \\nText: 剥掉外层引号括号的简体中文原文（多句以空行 \\n\\n 分隔，Text: 后不得再写视觉标签）；无对白则不写 Text:。",
+  "- characters[].tag:该人物本格有对白或心声时，在视觉标签末尾写 speech bubble 或 thought bubble（全彩模式下严格绑定发言人发色与高对比字色，如 pink speech bubble with black text / black speech bubble with white text，黑白模式忽略颜色）、縦書き(外语对白用 横書き)、必要语气词及位置尾向英文完整句，再换行写 \\nText: 精简核心台词（单气泡最多 12 字，剥掉外层引号括号，多句以空行 \\n\\n 分隔，Text: 后不得再写视觉标签）；无对白则不写 Text:。",
   "- 示例片段:Base 含 text, chinese text；characters[0].tag 末尾为 speech bubble, 縦書き, The speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。"
 ].join("\n");
 
 const DIALOGUE_THINKING_ADDENDUM = [
   "【对白与气泡思考及自查补充】",
   "- 逐格规划时同步确认每格的文字来源与归属（对白/心声归对应 characters[].tag 末尾 \\nText:；旁白/拟音/画外对白归 Base 行末尾 \\nText:）。",
-  "- 落笔前核对：本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
+  "- 落笔前核对：全页分镜与格内多泡严格遵循日漫「从右到左、从上到下」阅读顺序（先发生/先说居右上、后反应居左下）；单气泡台词不超过 12 字；全彩模式下每条气泡颜色与发言人发色及英文位置句完全一致（不张冠李戴）；本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
 ].join("\n");
 
 const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉、女角色胸部大小及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在紧接着生成的该图提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐每位角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n4. 【女角色胸部大小必复述与必填 tag】除上述内容外，每张图生成前还必须先输出当前场景内所有出场女角色的胸部大小，格式例如：\n   本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）\n   同时硬性规定：生成的图片 tag 中，每位女角色的 characters[].tag（或 V1 @character 段）必须显式加上与该罩杯/设定对应的英文胸部大小提示词（例如 A罩杯必须加上 A cup 或 flat chest / small breasts；B罩杯加 B cup / small breasts；C罩杯加 C cup / medium breasts；D罩杯及以上加 D cup / large breasts / huge breasts 等），严禁遗漏。\n（注：简单模式下若正文包含上述区块或出场女角色，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）";
@@ -606,7 +607,12 @@ export function applyMinTriggerTokensPatch(code) {
 }
 
 
-const SMALL_PANEL_RULE = "【小分格取景约束】小分格（辅助小格、窄格、边角格、切入小格）尽量避免使用远景/全景（如 wide shot、long shot、establishing shot），优先采用特写（close-up）、近景或半身中景（upper body / medium shot）以保证人物面部表情与核心细节清晰可辨；远景仅保留给面积较大的主格或通栏格。";
+const SMALL_PANEL_RULE = [
+  "【小分格取景约束】小分格（辅助小格、窄格、边角格、切入小格）尽量避免使用远景/全景（如 wide shot、long shot、establishing shot），优先采用特写（close-up）、近景或半身中景（upper body / medium shot）以保证人物面部表情与核心细节清晰可辨；远景仅保留给面积较大的主格或通栏格。",
+  "【日漫阅读顺序与分镜逻辑（强制）】严格遵循日本漫画「从右到左、从上到下」阅读顺序排布全页分镜与格内气泡：时间上先发生的动作/先说的话必须放在更靠右或更靠上的画格（如「右上 → 右下 → 左侧」或「顶部 → 右下 → 左下」），严禁把先发生的事件排在左侧而把后续反应排在右侧导致阅读倒置；同一格内多条气泡按先读居右上、后读居左下排列。分镜内容必须符合因果与时空逻辑，上一格的动作、姿势与对白自然衔接下一格的反应与结果，不得跳戏、断层或自相矛盾；同一页跨分镜中角色间已建立的相对位置与持续肢体接触，只要文段未明确描写解除或改变，须在拍到对应部位的后续画格中持续保持。",
+  "【双人互动连贯（避免反应格变孤立单人）】连续双人互动或服务场景中，切到单方表情/对白反应格时，必须收紧为脸部或肩部以上特写（face close-up / head and shoulders only, cropped above chest），可在前景或画格底部边缘保留互动线索（如另一方发丝、搭在肩上的手、动作牵引感或明确视线），禁止切出单人独自完整入镜的中景/全景。",
+  "【分镜信息量、防重复与防无意义水格】严禁连续分镜内容重复：同一页内相邻画格之间、以及前后连续两张漫画之间，必须存在明显的动作阶段推进、机位/景别切换或表情转折，禁止把相同机位、相同构图或同一动作换说法重复绘制（未进入新阶段时切换观察角度、切入特写、转给表情反应或直接合并画格）。严禁无意义水格：每一格都必须承载实质剧情、核心互动动作、关键情绪反应、高价值视觉焦点或重要对白，禁止为了凑格数插入无叙事价值的纯过渡空镜（如单纯膝盖/小腿挪动、脚踝、空白床单、衣角等）；信息量不足时直接减少格数或扩大主格，不塞水格。"
+].join("\n");
 
 const NORMAL_IGNORE_EGG_RULE = "【彩蛋隔离】正文常规生图阶段请忽略世界书中的【本轮彩蛋灵感】内容，只按目标正文剧情生成常规图片（彩蛋页将由插件在正文生图结束后单独额外生成）。";
 
@@ -1053,7 +1059,7 @@ export function applyAiUseCoordsPatch(code) {
     "   - 底部通栏大格：y≈0.740–0.840；单人居中 x≈0.500；双人同格采用左右+轻微高低错落（如左下 {\"x\":0.260,\"y\":0.820}、右上 {\"x\":0.740,\"y\":0.740}），既拉开景深又为上方对白气泡留空。\n" +
     "   - 竖向单大格或竖图双人贴近互动：采用一高一低斜向错落坐标（如 {\"x\":0.350,\"y\":0.580} 与 {\"x\":0.680,\"y\":0.420}），避免头部重叠并留出气泡空间。\n" +
     "3. 同格多人防重叠：同一画格内 ≥2 名角色时，横向间距须 ≥0.26（且可错开 y 轴 0.06–0.14 表现前后/高低差），严禁两名角色坐标重叠或漂移出所属画格。\n" +
-    "4. 思考块坐标对账：输出 JSON 前，先在 <thinking> 中逐格列出「格×角色坐标映射」（如 格1(左上) char_1{0.280,0.200} | 格2(右上) char_2{0.720,0.200} | 格4(底通栏) char_3{0.260,0.820}、char_4{0.740,0.740}），核对无越界、无撞车后再输出 JSON。";
+    "4. 思考块坐标对账：输出 JSON 前，先在 <thinking> 中逐格列出「格×角色坐标映射」（如 格1(右上) char_1{0.720,0.200} | 格2(左上) char_2{0.280,0.200} | 格4(底通栏) char_3{0.740,0.740}、char_4{0.260,0.820}），核对无越界、无撞车后再输出 JSON。";
 
   const ILLUST_COORDS_RULE =
     "\n\n[Character Coordinates (AI Default Position OFF)]\n" +
