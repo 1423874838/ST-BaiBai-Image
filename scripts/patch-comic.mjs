@@ -26,13 +26,13 @@ const DIALOGUE_V2_ADDENDUM = [
   "【对白气泡 V2 输出格式补充】",
   "- Base 行(tag):本页任一段含 Text: 时，在 Base 行视觉词末尾写 text, chinese text；严禁在 Base 行写手绘拟声词的描述或 Text:（防止被吸进角色气泡及引发乱码）；仅存在旁白框或画外对白时在 Base 视觉末尾写 narration, 横書き / 画外 speech bubble 位置英文句并附 \\nText:，其余视觉部分保持单行。",
   "- characters[].tag:该人物本格有对白或心声时，在视觉标签末尾写 speech bubble 或 thought bubble（全彩模式下严格绑定发言人发色与高对比字色，如 pink speech bubble with black text / black speech bubble with white text，黑白模式忽略颜色）、縦書き(外语对白用 横書き)、必要语气词及位置尾向英文完整句，再换行写 \\nText: 精简核心台词（单气泡最多 12 字，剥掉外层引号括号，多句以空行 \\n\\n 分隔，Text: 后不得再写视觉标签）；无对白则不写 Text:。",
-  "- 独立拟声词槽位(characters[] 里的 sfx_1):{"name":"sfx_1","tag":"This is the wide horizontal panel at the bottom of the page. sound effects, chinese text, hand-drawn white-outlined Chinese sound effect lettering floating directly on the background, slightly tilted\\nText: 沙沙","nl":"","center":{"x":0.85,"y":0.78},"negative":"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face"}。
-- 示例片段:Base 含 text, chinese text；characters[0].tag 末尾为 pink speech bubble with black text, 縦書き, The pink speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。"
+  "- 独立拟声词槽位(characters[] 里的 sfx_1):{\"name\":\"sfx_1\",\"tag\":\"This is the wide horizontal panel at the bottom of the page. sound effects, chinese text, hand-drawn white-outlined Chinese sound effect lettering floating directly on the background, slightly tilted\\nText: 沙沙\",\"nl\":\"\",\"center\":{\"x\":0.85,\"y\":0.78},\"negative\":\"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face\"}。",
+  "- 示例片段:Base 含 text, chinese text；characters[0].tag 末尾为 pink speech bubble with black text, 縦書き, The pink speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。"
 ].join("\n");
 
 const DIALOGUE_THINKING_ADDENDUM = [
   "【对白与气泡思考及自查补充】",
-  "- 逐格规划时同步确认每格文字归属：对白/心声归对应角色槽位末尾 \\nText:；手绘拟声词必须建独立 sfx_N 槽位（带留白 center 与 negative:"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face"，严禁放进 Base 行，也严禁在视觉词里写 not inside a speech bubble）；仅旁白/画外对白归 Base 行末尾。",
+  "- 逐格规划时同步确认每格文字归属：对白/心声归对应角色槽位末尾 \\nText:；手绘拟声词必须建独立 sfx_N 槽位（带留白 center 与 negative:\"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face\"，严禁放进 Base 行，也严禁在视觉词里写 not inside a speech bubble）；仅旁白/画外对白归 Base 行末尾。",
   "- 落笔前核对：全页分镜与格内多泡严格遵循日漫「从右到左、从上到下」阅读顺序（先发生/先说居右上、后反应居左下）；单气泡台词不超过 12 字；全彩模式下每条气泡颜色与发言人发色及英文位置句完全一致（不张冠李戴）；本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。"
 ].join("\n");
 
