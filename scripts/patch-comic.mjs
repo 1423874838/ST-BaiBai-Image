@@ -454,40 +454,86 @@ function reviewPieces(before, after) {
   return pieces;
 }
 
-function reviewRuleResult(before, after, labels, apply, discard) {
-  const dialog=document.createElement("dialog");
+function ruleDialogHost(entry) {
+  const root = entry.getRootNode();
+  // The theme root survives closing settings and keeps background results in sync with theme changes.
+  const host = entry.closest(".bbi-root") || (root instanceof ShadowRoot ? root : document.body);
+  if (!host.querySelector("style[data-bbi-rule-dialogs]")) {
+    const style = document.createElement("style");
+    style.dataset.bbiRuleDialogs = "";
+    style.textContent = `
+      dialog.bbi-rule-modal {position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(var(--bbi-rule-width,520px),calc(100% - 32px));max-width:none;max-height:90vh;max-height:90dvh;padding:0;gap:0;overflow:hidden;color:var(--bbi-ink);font:inherit}
+      dialog.bbi-rule-modal::backdrop {background:var(--bbi-overlay);backdrop-filter:blur(3px)}
+      dialog.bbi-rule-modal:not([open]) {display:none}
+      dialog[data-bbi-rules] {--bbi-rule-width:var(--bbi-win-max-w)}
+      dialog[data-bbi-rule-review] {--bbi-rule-width:1060px}
+      .bbi-rule-modal > .bbi-modal-head {position:static;margin:0;padding:14px 18px;border-bottom:1px solid var(--bbi-line)}
+      .bbi-rule-modal > .bbi-modal-foot {flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--bbi-line)}
+      .bbi-rule-modal > header,.bbi-rule-modal > footer {flex:none}
+      .bbi-rule-content,.bbi-rule-fields {display:grid;align-content:start;gap:14px;min-width:0}
+      .bbi-rule-content {padding:16px 18px;min-height:0;overflow:auto;overscroll-behavior:contain}
+      .bbi-rule-content .bbi-field-hint {margin:0;color:var(--bbi-ink-soft)}
+      .bbi-rule-modal button[hidden],.bbi-rule-modal [role=status]:empty {display:none}
+      .bbi-rule-fields .bbi-modal-field,.bbi-rule-pane {padding:12px;background:var(--bbi-surface);border:1px solid var(--bbi-line);border-radius:var(--bbi-radius)}
+      .bbi-rule-content textarea {resize:vertical;min-height:4em;line-height:1.55;width:100%;box-sizing:border-box}
+      .bbi-rule-content .bbi-modal-field {gap:5px;min-width:0}
+      .bbi-rule-modal .compare {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+      .bbi-rule-pane {min-width:0;overflow-wrap:anywhere}
+      .bbi-rule-pane h4,.bbi-rule-pane h5 {margin:0}
+      .bbi-rule-pane pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text;margin:4px 0 12px}
+      .bbi-rule-pane .edit {display:inline;text-align:start;padding:0 2px;border:0;border-radius:3px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;color:var(--bbi-ink);background:color-mix(in srgb,#e5484d 38%,var(--bbi-surface))}
+      .bbi-rule-pane .addition {background:color-mix(in srgb,#388bff 40%,var(--bbi-surface))}
+      .bbi-rule-modal .popup {position:fixed;z-index:3;display:flex;gap:4px;padding:6px;border:1px solid var(--bbi-line-strong);border-radius:var(--bbi-radius);box-shadow:var(--bbi-shadow);background:var(--bbi-bg)}
+      .bbi-rule-modal :focus-visible {outline:2px solid var(--bbi-accent);outline-offset:2px}
+      @media(max-width:640px){
+        dialog.bbi-rule-modal {width:calc(100% - 16px);max-height:94dvh}
+        .bbi-rule-modal .compare {grid-template-columns:minmax(0,1fr)}
+        .bbi-rule-modal .bbi-rule-pane {max-height:34dvh;overflow:auto}
+        .bbi-rule-modal > .bbi-modal-foot {gap:6px;padding:10px}
+        .bbi-rule-content {padding:12px}
+      }
+    `;
+    host.append(style);
+  }
+  return host;
+}
+
+function ruleDialog(parent, title) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "bbi-modal bbi-rule-modal";
+  dialog.setAttribute("aria-label", title);
+  const header = document.createElement("header");
+  header.className = "bbi-modal-head";
+  const heading = document.createElement("span");
+  heading.className = "bbi-modal-title";
+  heading.textContent = title;
+  header.append(heading);
+  const body = document.createElement("div");
+  body.className = "bbi-rule-content";
+  const footer = document.createElement("footer");
+  footer.className = "bbi-modal-foot";
+  dialog.append(header, body, footer);
+  parent.append(dialog);
+  return {dialog, body, footer};
+}
+
+function reviewRuleResult(before, after, labels, apply, discard, host) {
+  const {dialog, body, footer} = ruleDialog(host, "副 API 修改完成");
   dialog.dataset.bbiRuleReview="";
-  dialog.setAttribute("aria-label","副 API 修改完成");
-  // The settings page can unmount while the request is running.
-  document.body.append(dialog);
-  const style=document.createElement("style");
-  style.textContent=`
-    dialog[data-bbi-rule-review]{box-sizing:border-box;width:min(1060px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;border:1px solid #888;border-radius:12px;padding:16px;color:CanvasText;background:Canvas;color-scheme:light dark}
-    [data-bbi-rule-review] .compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-    [data-bbi-rule-review] article{box-sizing:border-box;min-width:0;padding:10px;border:1px solid #888;border-radius:6px}
-    [data-bbi-rule-review] pre{white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;background:transparent;font:inherit;user-select:text;margin:6px 0 14px}
-    [data-bbi-rule-review] button{font:inherit;cursor:pointer}
-    [data-bbi-rule-review] .edit{display:inline;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 2px;border:0;border-radius:2px;color:#631818;background:#ffc7c7}
-    [data-bbi-rule-review] .addition{color:#083668;background:#c8e2ff}
-    [data-bbi-rule-review] .popup{position:fixed;z-index:3;display:flex;gap:4px;background:Canvas;color:CanvasText;padding:6px;border:1px solid #888;border-radius:6px}
-    [data-bbi-rule-review] footer{position:sticky;bottom:0;background:Canvas;padding-top:10px;display:flex;gap:8px;justify-content:flex-end}
-    @media(max-width:640px){[data-bbi-rule-review] .compare{grid-template-columns:1fr}[data-bbi-rule-review] article{max-height:36dvh;overflow:auto}}
-  `;
-  dialog.append(style);
   function el(tag,parent,text=""){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;}
-  function btn(parent,label,fn){const n=el("button",parent,label);n.type="button";n.onclick=fn;return n;}
-  el("h3",dialog,"副 API 修改完成");
-  el("p",dialog,"红色为替换或删除，蓝色为新增。点选高亮可保留原文或采用修改。");
-  const grid=el("div",dialog);grid.className="compare";
+  function btn(parent,label,fn){const n=el("button",parent,label);n.type="button";n.className="bbi-btn";n.onclick=fn;return n;}
+  el("p",body,"红色为替换或删除，蓝色为新增。点选高亮可保留原文或采用修改。").className="bbi-field-hint";
+  const grid=el("div",body);grid.className="compare";
   const left=el("article",grid),right=el("article",grid);
-  el("h4",left,"修改前");el("h4",right,"修改后");
+  left.className=right.className="bbi-rule-pane";
+  el("h4",left,"修改前").className=el("h4",right,"修改后").className="bbi-field-label";
   let popup;
   function hide(){popup?.remove();popup=null;}
   const sections={};
   let changeCount=0;
   for(const [key,source] of Object.entries(before)){
-    el("h5",left,labels[key]);el("pre",left,source);
-    el("h5",right,labels[key]);const preview=el("pre",right);
+    el("h5",left,labels[key]).className="bbi-modal-label";el("pre",left,source);
+    el("h5",right,labels[key]).className="bbi-modal-label";const preview=el("pre",right);
     sections[key]=reviewPieces(source,after[key]);
     for(const part of sections[key]){
       if(part.before===part.after){preview.append(document.createTextNode(part.after));continue;}
@@ -497,6 +543,8 @@ function reviewRuleResult(before, after, labels, apply, discard) {
         popup.setAttribute("role","group");popup.setAttribute("aria-label","选择这处修改");
         for(const [useNew,label] of [[false,"保留原版"],[true,"使用修改版"]]){
           const choice=btn(popup,label,()=>{part.useNew=useNew;paint();hide();mark.focus({preventScroll:true});});
+          choice.classList.add("bbi-btn-sm");
+          if(part.useNew===useNew)choice.classList.add("bbi-btn-primary");
           choice.setAttribute("aria-pressed",String(part.useNew===useNew));
         }
         const box=mark.getBoundingClientRect(),size=popup.getBoundingClientRect();
@@ -514,32 +562,27 @@ function reviewRuleResult(before, after, labels, apply, discard) {
       paint();
     }
   }
-  const status=el("p",dialog);status.setAttribute("role","status");
+  const status=el("p",body);status.className="bbi-field-hint";status.setAttribute("role","status");
   if(!changeCount)status.textContent="副 API 返回的文本与原文一致。";
   dialog.addEventListener("click",e=>{if(popup && !popup.contains(e.target))hide();});
   dialog.addEventListener("scroll",hide,true);
   dialog.addEventListener("keydown",e=>{if(e.key==="Escape" && popup){e.preventDefault();e.stopPropagation();hide();}});
   function finish(){dialog.close();dialog.remove();}
-  const footer=el("footer",dialog);
   function cancel(){finish();discard();}
   btn(footer,"取消",cancel);
   btn(footer,"确定",()=>{
     const result=Object.fromEntries(Object.entries(sections).map(([key,parts])=>[key,parts.map(p=>p.useNew?p.after:p.before).join("")]));
     try{apply(result);finish();}catch(err){status.textContent=err.message;}
-  });
+  }).classList.add("bbi-btn-primary");
   dialog.addEventListener("cancel",e=>{e.preventDefault();cancel();});
   dialog.showModal();
 }
 
 async function openRuleEditor(settings, build, complete, entry) {
-  const root = entry.getRootNode();
   if (openRuleEditor.resume) {openRuleEditor.resume(entry); return;}
-  const dialog = document.createElement("dialog");
+  const host = ruleDialogHost(entry);
+  const {dialog, body, footer: rows} = ruleDialog(host, "完整生图规则");
   dialog.dataset.bbiRules = "";
-  dialog.setAttribute("aria-label", "完整生图规则");
-  dialog.className = "bbi-modal";
-  dialog.style.cssText = "position:fixed;inset:0;margin:auto;width:min(880px,94vw);max-width:94vw;max-height:90dvh;display:block;overflow:auto;padding:18px;box-sizing:border-box;color:var(--bbi-ink,CanvasText);background:var(--bbi-bg,Canvas)";
-  (root instanceof ShadowRoot ? root : document.body).append(dialog);
   function add(tag, parent, text = "") {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -551,42 +594,39 @@ async function openRuleEditor(settings, build, complete, entry) {
     el.type = "button"; el.className = "bbi-btn"; el.onclick = click;
     return el;
   }
+  function labeled(parent, label) {
+    const wrap = add("label", parent);
+    wrap.className = "bbi-modal-field";
+    add("span", wrap, label).className = "bbi-modal-label";
+    return wrap;
+  }
   function select(parent, label, items) {
-    const wrap = add("label", parent, label + " ");
+    const wrap = labeled(parent, label);
     const el = add("select", wrap);
-    el.className = "bbi-input";
+    el.className = "bbi-input bbi-select";
     for (const [value, title] of items) add("option", el, title).value = value;
     return el;
   }
   const labels = {top:"置顶系统规则", general:"基础系统提示词", spec:"后端规范、漫画分镜与气泡", contract:"输出协议与示例", thinking:"生成检查规则", archive:"穿搭存档规则"};
-  add("h3", dialog, "完整生图规则");
-  add("p", dialog, "按当前渠道和预设展开。正文、世界书和角色资料在生成时另行填入。");
-  const mode = select(dialog, "生成方式", [["select-scenes","常规选图"],["fixed-markers","固定标记"]]);
+  add("p", body, "按当前渠道和预设展开。正文、世界书和角色资料在生成时另行填入。").className = "bbi-field-hint";
+  const mode = select(body, "生成方式", [["select-scenes","常规选图"],["fixed-markers","固定标记"]]);
   mode.value = settings.autoTag.streamGen ? "fixed-markers" : "select-scenes";
-  const fields = add("div", dialog);
-  const requestMenu=add("dialog",dialog);
-  requestMenu.setAttribute("aria-label","副 API 修改需求");
-  requestMenu.className="bbi-modal";
-  requestMenu.style.cssText="position:fixed;inset:0;margin:auto;width:min(460px,90vw);max-height:86dvh;overflow:auto;background:var(--bbi-bg,Canvas);color:var(--bbi-ink,CanvasText)";
-  requestMenu.hidden=true;
-  requestMenu.style.display="none";
-  const askOpen=button(dialog,"用副 API 修改",()=>{requestMenu.hidden=false;requestMenu.style.display="block";requestMenu.showModal();instruction.focus();});
-  requestMenu.addEventListener("close",()=>{requestMenu.hidden=true;requestMenu.style.display="none";});
+  const fields = add("div", body);
+  fields.className = "bbi-rule-fields";
+  const {dialog:requestMenu, body:menu, footer:requestActions} = ruleDialog(dialog, "副 API 修改需求");
+  const askOpen=button(rows,"用副 API 修改",()=>{requestMenu.showModal();instruction.focus();});
   requestMenu.addEventListener("cancel",e=>e.stopPropagation());
-  const menu=requestMenu;
-  add("h3",menu,"副 API 修改需求");
   const channels = settings.channels || [];
   const channel = select(menu, "副 API", channels.map(c => [c.id, c.name || c.model || c.id]));
   if (channels.some(c => c.id === settings.assignments?.tagGen)) channel.value = settings.assignments.tagGen;
   const target = select(menu, "修改范围", [["all","全部规则"]]);
-  const instruction = add("textarea", menu);
+  const instruction = add("textarea", labeled(menu,"修改要求"));
+  instruction.rows = 5;
   instruction.className = "bbi-input"; instruction.placeholder = "说明要怎样修改规则"; instruction.setAttribute("aria-label","修改要求");
   let controller, snapshot, revision = 0, resetPending = false;
   const editors = new Map(), original = new Map();
   const isDirty = () => resetPending || [...editors].some(([key, field]) => field.value !== original.get(key));
-  const status = add("p",dialog); status.setAttribute("role","status");
-  const rows = add("div", dialog);
-  rows.style.cssText = "display:flex;flex-wrap:wrap;gap:8px";
+  const status = add("p",body); status.className="bbi-field-hint"; status.setAttribute("role","status");
   const save = button(rows, "保存规则", () => {
     const records = {...(settings.autoTag.fullRuleEdits || {})};
     if (JSON.stringify(records[snapshot.scope] || {}) !== snapshot.saved) {
@@ -604,18 +644,18 @@ async function openRuleEditor(settings, build, complete, entry) {
     for (const [key, field] of editors) original.set(key,field.value);
     status.textContent = "已保存，下一次生成 tag 时生效。";
   });
+  save.classList.add("bbi-btn-primary");
   const reset = button(rows,"恢复默认到草稿",() => {
     for (const [key, field] of editors) field.value = snapshot.base[key];
     resetPending = true;
     status.textContent = "已恢复当前配置的默认规则，保存后生效。";
   });
-  function hideEditor(){if(dialog.open)dialog.close();dialog.style.display="none";}
+  function hideEditor(){if(dialog.open)dialog.close();}
   function showEditor(nextEntry) {
     if(!dialog.isConnected){
-      const nextRoot=nextEntry?.getRootNode();
-      (nextRoot instanceof ShadowRoot?nextRoot:document.body).append(dialog);
+      (nextEntry ? ruleDialogHost(nextEntry) : host).append(dialog);
     }
-    if(!dialog.open){dialog.style.display="block";dialog.showModal();}
+    if(!dialog.open)dialog.showModal();
   }
   openRuleEditor.resume=showEditor;
   function close() {
@@ -625,19 +665,20 @@ async function openRuleEditor(settings, build, complete, entry) {
   }
   const leave=button(rows,"关闭",close);
   dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
-  const requestStatus=add("p",menu); requestStatus.setAttribute("role","status");
-  const ask = button(menu, "提交修改需求", async () => {
+  const requestStatus=add("p",menu); requestStatus.className="bbi-field-hint"; requestStatus.setAttribute("role","status");
+  button(requestActions,"返回",()=>requestMenu.close());
+  const ask = button(requestActions, "提交修改需求", async () => {
     const api=settings.channels.find(c=>c.id===channel.value);
     if(!api || !instruction.value.trim()){requestStatus.textContent="请选择副 API 并填写修改需求。";return;}
     if(controller)return;
     const selection=[...editors].filter(([key])=>target.value==="all" || key===target.value);
     const before=Object.fromEntries(selection.map(([key,field])=>[key,field.value]));
     const requirements=instruction.value.trim();
-    const abort=new AbortController();controller=abort;lock(true);cancel.disabled=false;leave.textContent="返回，继续后台修改";
+    const abort=new AbortController();controller=abort;lock(true);cancel.hidden=false;cancel.disabled=false;leave.textContent="返回，继续后台修改";
     requestMenu.close();hideEditor();
     status.textContent="副 API 正在后台修改，完成后会自动弹出对比窗口。";
     function done(message){
-      controller=null;cancel.disabled=true;lock(false);leave.textContent="关闭";status.textContent=message;
+      controller=null;cancel.hidden=true;cancel.disabled=true;lock(false);leave.textContent="关闭";status.textContent=message;
     }
     try{
       const response=await complete(api,[
@@ -669,14 +710,16 @@ async function openRuleEditor(settings, build, complete, entry) {
         done("已丢弃本次 AI 修改。");
         if(!dialog.open && !isDirty()){openRuleEditor.resume=null;dialog.remove();}
         else showEditor();
-      });
+      },dialog.parentNode);
     }catch(err){
       done(abort.signal.aborted?"已取消修改。":"副 API 修改失败："+(err?.message||err));
       showEditor();
     }
   });
-  button(menu,"返回",()=>requestMenu.close());
+  ask.classList.add("bbi-btn-primary");
   const cancel = button(rows,"取消后台请求",()=>controller?.abort());
+  rows.append(reset, cancel, leave, save);
+  cancel.hidden=true;
   cancel.disabled=true;
   function lock(value){
     for(const el of [mode,save,reset,askOpen,ask,channel,target,instruction,...editors.values()])el.disabled=value;
@@ -694,10 +737,9 @@ async function openRuleEditor(settings, build, complete, entry) {
       for (const [key,base] of Object.entries(data.base)) {
         const resolved = resolveRule(base,settings.autoTag.fullRuleEdits?.[data.scope]?.[key]);
         skipped += resolved.skipped;
-        const wrap=add("label",fields,labels[key]);
-        wrap.style.display="block";
+        const wrap=labeled(fields,labels[key]);
         const field=add("textarea",wrap);
-        field.className="bbi-input"; field.style.cssText="width:100%;resize:vertical;margin:4px 0 12px";
+        field.className="bbi-input";
         field.rows=Math.max(2,Math.min(12,base.split("\n").length+1));
         field.value=resolved.value; editors.set(key,field); original.set(key,field.value);
         add("option",target,labels[key]).value=key;
@@ -755,7 +797,7 @@ function applyFullRuleEditorPatch(code) {
     (_,spec,arr,simple,contract,think,expr) => `__rulePush("spec",${spec}),${simple}||__rulePush("contract",${contract});const ${think}=${expr};${simple}||__rulePush("thinking",${think});function __rulePush(key,value){const effective=__rule(key,value||"");if(effective)${arr}.push({role:"system",content:effective})}`, "Effective backend, contract and thinking rules");
   body = replaceOnce(body, /,(?<block>[\w$]+)=\[(?<task>[\w$]+)\?\.trim\(\),(?<archive>[\w$]+),await (?<vocab>[\w$]+)\]/,
     (_,block,task,archive,vocab) => `;const __archive=${archive}?__rule("archive",${archive}):"";if(__preview)return {scope:__scope,base:__preview.base,saved:JSON.stringify(__records)};const ${block}=[${task}?.trim(),__archive,await ${vocab}]`, "Effective archive rule and preview return");
-  code = code.slice(0,start) + [ruleEdits,resolveRule,reviewPieces,reviewRuleResult,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
+  code = code.slice(0,start) + [ruleEdits,resolveRule,reviewPieces,ruleDialogHost,ruleDialog,reviewRuleResult,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
   return replaceOnce(code, /(?<create>[\w$]+)\((?<section>[\w$]+),\{title:"置顶系统提示词",open:!1\},\{default:(?<slot>[\w$]+)\(\(\)=>\[(?<el>[\w$]+)\("p"/,
     (match,...args) => {
       const {el} = args.at(-1);
@@ -2055,7 +2097,7 @@ function main() {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
     // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.8";
+    const forkVersionFloor = "0.4.46.9";
     const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
       ? forkVersionFloor
       : baseVer;
