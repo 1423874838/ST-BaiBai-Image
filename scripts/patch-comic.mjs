@@ -30,9 +30,16 @@ const DIALOGUE_V2_ADDENDUM = [
   "- 示例片段:Base 含 text, chinese text；characters[0].tag 末尾为 pink speech bubble with black text, 縦書き, The pink speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。"
 ].join("\n");
 
-const BUBBLE_STATE_SCOPE = "当前楼层的衣着和空间状态只约束泡外人物。chibi_scene_N 的动作、位置和可见服装取自该气泡对应的叙述；只有原文明说延续同一套衣服时才沿用。";
+const BUBBLE_STATE_SCOPE = "当前楼层的衣着和空间状态只约束泡外人物。memory_scene_N 和 chibi_scene_N 的动作、位置和可见服装取自该气泡对应的叙述；只有原文明说延续同一套衣服时才沿用。";
 
-const BUBBLE_SCENE_TRIGGER = "目标 P/M 文段中，角色口头讲述具体经历、在心中回忆具体往事，或想象具体情景，任一情况都触发 Q 版云朵气泡。旁白若明确写出角色想起什么事，即使没有对白也触发，尾随小圆泡指向回忆者的头部。只有『想起往事』等提示而无可辨认内容时，省略小场景。";
+// Exact default text from 0.4.46.4 for migrating saved presets.
+const LEGACY_BUBBLE_PARAGRAPH = [
+  "目标 P/M 文段中，角色口头讲述具体经历、在心中回忆具体往事，或想象具体情景，任一情况都触发 Q 版云朵气泡。旁白若明确写出角色想起什么事，即使没有对白也触发，尾随小圆泡指向回忆者的头部。只有『想起往事』等提示而无可辨认内容时，省略小场景。",
+  "给云朵留出足够面积，尾随小圆泡连回所属人物。常规场景在 Base 所属格和独立 chibi_scene_1 中写明泡内人物、动作、对象、相对站位及必要道具。槽位写 inside a cloud-shaped thought bubble, chibi, super deformed, full body。双人复杂互动可拆 chibi_scene_1/2，在气泡区域内错开 center。固定外貌沿用角色设定，衣着和反应按泡内事件。",
+].join("\n");
+
+const BUBBLE_SCENE_TRIGGER = "【云朵气泡的画风】先判断泡内所画的事件。角色讲起或在心中想起确实发生过的具体往事，用云朵气泡画出回忆，尾随小圆泡指向回忆者。泡内沿用本页的全局画风、正常人物比例、线条与着色，独立槽命名 memory_scene_1、memory_scene_2 等；Base 和该回忆槽的视觉 tag 都不写 chibi、super deformed 或 Q 版。即使以对白讲述，往事仍按回忆处理。角色对尚未发生的事作假设、想象，或口述其他可视化的非回忆情景时，沿用 Q 版云朵与 chibi_scene_N，泡内写 chibi, super deformed, full body。同一段先回忆再设想时，按各自事件分别选画风。只笼统提及往事而无可画内容时，省略泡内小场景。";
+const BUBBLE_SCENE_DETAILS = "给云朵留足空间，以 inside a cloud-shaped thought bubble 定位泡内场景。常规场景在 Base 所属格和对应的角色槽位写明动作、对象、相对站位及必要道具。双人可分槽并在泡内错开 center。角色面部入镜时按当时的反应写表情；外貌沿用角色设定，衣着取自泡内事件。仅对 Q 版槽应用下文标有 chibi_scene_N 的细则。";
 
 const ADULT_BUBBLE_ACTION_RULE = [
   "【云朵内画面的取材】只读目标 P/M 文段中引出这个云朵的那段口述、回忆或想象。先分清泡外谁在讲述、回忆或想象，以及泡内谁在何处做什么，再把原文明示的主要动作写入对应角色的视觉 tag。表情、反应、道具和站位只作补充；原文只有反应时，保留已知细节，省略无法确定的动作或姿势。",
@@ -48,7 +55,8 @@ const ADULT_BUBBLE_ACTION_RULE = [
 const DIALOGUE_THINKING_ADDENDUM = [
   "【对白与气泡思考及自查补充】",
   "- 逐格规划时同步确认每格文字归属：对白/心声归对应角色槽位末尾 \\nText:；手绘拟声词必须建独立 sfx_N 槽位（带留白 center 与 negative:\"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face\"，严禁放进 Base 行，也严禁在视觉词里写 not inside a speech bubble）；仅旁白/画外对白归 Base 行末尾。",
-  "- 落笔前核对：全页分镜与格内多泡严格遵循日漫「从右到左、从上到下」阅读顺序（先发生/先说居右上、后反应居左下）；单气泡台词不超过 12 字；全彩模式下每条气泡颜色与发言人发色及英文位置句完全一致（不张冠李戴）；本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。" + BUBBLE_SCENE_TRIGGER + " 触发后检查：① 已安排面积充足的大号云朵想象气泡；② 常规场景的 Base 对应画格句已直接写明气泡内 Q 版人物的具体可见动作、相对站位与关键道具（严禁只写笼统的 showing a chibi scene）；③ characters[] 已建独立 chibi_scene_1（双人复杂互动可拆 chibi_scene_1/2），继承正文角色的固定外貌（发色/发型/瞳色），而衣物严格按所描述、回忆或想象情景本身搭配（不机械照搬当前楼层穿着），并精确写清 full body 肢体动作、相对站位与关键道具而非站桩笑脸。",
+  "- 落笔前核对：全页分镜与格内多泡严格遵循日漫「从右到左、从上到下」阅读顺序（先发生/先说居右上、后反应居左下）；单气泡台词不超过 12 字；全彩模式下每条气泡颜色与发言人发色及英文位置句完全一致（不张冠李戴）；本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。" + BUBBLE_SCENE_TRIGGER,
+  BUBBLE_SCENE_DETAILS,
   ADULT_BUBBLE_ACTION_RULE
 ].join("\n");
 
@@ -90,7 +98,7 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
       "sfx_N.tag 内不写 bubble。negative 填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face。关闭 AI 默认角色位置时，center 贴近声源，有对白时避开嘴部和对白泡，沿用至少 0.30 的间距。拥挤时省去次要拟声词。",
       "【7　人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应。不要用一串互相冲突的情绪词。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",
       BUBBLE_SCENE_TRIGGER,
-      "给云朵留出足够面积，尾随小圆泡连回所属人物。常规场景在 Base 所属格和独立 chibi_scene_1 中写明泡内人物、动作、对象、相对站位及必要道具。槽位写 inside a cloud-shaped thought bubble, chibi, super deformed, full body。双人复杂互动可拆 chibi_scene_1/2，在气泡区域内错开 center。固定外貌沿用角色设定，衣着和反应按泡内事件。",
+      BUBBLE_SCENE_DETAILS,
       ADULT_BUBBLE_ACTION_RULE,
       "【8　NSFW / 亲密场景女性身体细化描写与特写镜头规则】",
       "- 女性身体与肌肤质感细化描写（仅限当前剧情尺度下实际可见部位，严格贴合人设与真实比例）：",
@@ -147,7 +155,7 @@ export function applyCustomPanelStylesPatch(code) {
         `const _seen=new Set,_o=[];` +
         `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
         `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
-        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_rl})}` +
+        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}):_rl})}` +
         `return _o}` +
         `function ${jl}(${e},_c){return(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}.find(${t}=>${t}.id===${e})??${ga}[0]}`
       );
@@ -661,7 +669,8 @@ const SMALL_PANEL_RULE = [
   "【日漫阅读顺序与分镜逻辑（强制）】严格遵循日本漫画「从右到左、从上到下」阅读顺序排布全页分镜与格内气泡：时间上先发生的动作/先说的话必须放在更靠右或更靠上的画格（如「右上 → 右下 → 左侧」或「顶部 → 右下 → 左下」），严禁把先发生的事件排在左侧而把后续反应排在右侧导致阅读倒置；同一格内多条气泡按先读居右上、后读居左下排列。分镜内容必须符合因果与时空逻辑，上一格的动作、姿势与对白自然衔接下一格的反应与结果，不得跳戏、断层或自相矛盾；同一页跨分镜中角色间已建立的相对位置与持续肢体接触，只要文段未明确描写解除或改变，须在拍到对应部位的后续画格中持续保持。",
   "【双人互动连贯（避免反应格变孤立单人）】连续双人互动或服务场景中，切到单方表情/对白反应格时，必须收紧为脸部或肩部以上特写（face close-up / head and shoulders only, cropped above chest），可在前景或画格底部边缘保留互动线索（如另一方发丝、搭在肩上的手、动作牵引感或明确视线），禁止切出单人独自完整入镜的中景/全景。",
   "【分镜信息量、防重复与防无意义水格】严禁连续分镜内容重复：同一页内相邻画格之间、以及前后连续两张漫画之间，必须存在明显的动作阶段推进、机位/景别切换或表情转折，禁止把相同机位、相同构图或同一动作换说法重复绘制（未进入新阶段时切换观察角度、切入特写、转给表情反应或直接合并画格）。严禁无意义水格：每一格都必须承载实质剧情、核心互动动作、关键情绪反应、高价值视觉焦点或重要对白，禁止为了凑格数插入无叙事价值的纯过渡空镜（如单纯膝盖/小腿挪动、脚踝、空白床单、衣角等）；信息量不足时直接减少格数或扩大主格，不塞水格。",
-  "【口述、回忆与想象云朵气泡（动作精准还原）】" + BUBBLE_SCENE_TRIGGER + " 触发后必须在该角色旁绘制面积充足的大号云朵状想象气泡（large prominent cloud-shaped thought bubble with small trailing bubbles），气泡内全员采用 Q 版全身/半身画风（chibi, super deformed, full body），继承正文角色的发色/发型/瞳色等固定外貌特征，但**衣物必须严格匹配所描述/想象情景本身的着装（例如原文写穿睡衣读书，则保留睡衣），不得机械照搬当前楼层的实时穿搭**；常规场景同时必须在 **Base 对应画格句** 与 **characters[] 独立槽位（chibi_scene_1，双人复杂互动可拆 chibi_scene_1/2 并微错开气泡内 center）** 两处**同步精确写清角色正在描述、回忆或想象的具体可见肢体动作、相对站位、交互对象、关键道具与微背景**，严禁在 Base 里只写笼统的 showing a chibi scene。",
+  BUBBLE_SCENE_TRIGGER,
+  BUBBLE_SCENE_DETAILS,
   ADULT_BUBBLE_ACTION_RULE
 ].join("\n");
 
@@ -1584,7 +1593,7 @@ function main() {
     ["Runtime negative text exclusion", code.includes('"text","speech bubble","thought bubble"')],
     ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
     ["Separate outer wardrobe and imagined scene state in both generators and planning", code.split(BUBBLE_STATE_SCOPE).length - 1 === 3],
-    ["Recollection trigger in both generators, dialogue check and default style", code.split(BUBBLE_SCENE_TRIGGER).length - 1 === 4],
+    ["Memory and imagined bubble prompts in all four paths plus preset migration", code.split(BUBBLE_SCENE_TRIGGER).length - 1 === 5 && code.split(BUBBLE_SCENE_DETAILS).length - 1 === 5],
     ["Adult bubble action rule in both generators, dialogue check and default style", code.split(ADULT_BUBBLE_ACTION_RULE).length - 1 === 4],
     ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
     ["Custom panel styles default template", code.includes("custom_romcom_daily")],
@@ -1612,7 +1621,7 @@ function main() {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
     // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.4";
+    const forkVersionFloor = "0.4.46.5";
     const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
       ? forkVersionFloor
       : baseVer;
