@@ -410,15 +410,136 @@ function resolveRule(text, record) {
   return { value: lines.join("\n"), skipped };
 }
 
+function reviewPieces(before, after) {
+  const pieces = [];
+  const words = str => str.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}_]+|[^\s]|\s+/gu) || [];
+  const a = words(before), b = words(after);
+  function append(oldText, newText) {
+    if (!oldText && !newText) return;
+    const prev = pieces.at(-1);
+    if (prev && prev.before === prev.after && oldText === newText) {
+      prev.before += oldText; prev.after += newText;
+    } else pieces.push({before:oldText, after:newText, useNew:true});
+  }
+  function refine(left, right) {
+    if (!left.length || !right.length || left.length * right.length > 250000) {
+      append(left.join(""),right.join("")); return;
+    }
+    const width = right.length + 1, table = new Uint32Array((left.length + 1) * width);
+    for (let i=left.length-1;i>=0;i--) for (let j=right.length-1;j>=0;j--) {
+      const at=i*width+j;
+      table[at]=left[i]===right[j]?1+table[at+width+1]:Math.max(table[at+width],table[at+1]);
+    }
+    let i=0,j=0,removed="",inserted="";
+    while (i<left.length || j<right.length) {
+      if (i<left.length && j<right.length && left[i]===right[j]) {
+        append(removed,inserted); removed=""; inserted="";
+        append(left[i++],right[j++]);
+      } else if (i<left.length && (j===right.length || table[(i+1)*width+j]>=table[i*width+j+1])) removed+=left[i++];
+      else inserted+=right[j++];
+    }
+    append(removed,inserted);
+  }
+  // Encode tokens so literal newlines cannot become separators in the line diff.
+  const encoded = tokens => tokens.map(v=>JSON.stringify(v)).join("\n");
+  let pos=0;
+  for (const edit of ruleEdits(encoded(a),encoded(b))) {
+    const shared=a.slice(pos,edit.at).join("");
+    append(shared,shared);
+    refine(a.slice(edit.at,edit.at+edit.from.length),edit.to.map(v=>JSON.parse(v)));
+    pos=edit.at+edit.from.length;
+  }
+  const tail=a.slice(pos).join("");
+  append(tail,tail);
+  return pieces;
+}
+
+function reviewRuleResult(before, after, labels, apply, discard) {
+  const dialog=document.createElement("dialog");
+  dialog.dataset.bbiRuleReview="";
+  dialog.setAttribute("aria-label","副 API 修改完成");
+  // The settings page can unmount while the request is running.
+  document.body.append(dialog);
+  const style=document.createElement("style");
+  style.textContent=`
+    dialog[data-bbi-rule-review]{box-sizing:border-box;width:min(1060px,96vw);max-width:96vw;max-height:92dvh;overflow:auto;border:1px solid #888;border-radius:12px;padding:16px;color:CanvasText;background:Canvas;color-scheme:light dark}
+    [data-bbi-rule-review] .compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+    [data-bbi-rule-review] article{box-sizing:border-box;min-width:0;padding:10px;border:1px solid #888;border-radius:6px}
+    [data-bbi-rule-review] pre{white-space:pre-wrap;overflow-wrap:anywhere;color:inherit;background:transparent;font:inherit;user-select:text;margin:6px 0 14px}
+    [data-bbi-rule-review] button{font:inherit;cursor:pointer}
+    [data-bbi-rule-review] .edit{display:inline;white-space:pre-wrap;overflow-wrap:anywhere;padding:0 2px;border:0;border-radius:2px;color:#631818;background:#ffc7c7}
+    [data-bbi-rule-review] .addition{color:#083668;background:#c8e2ff}
+    [data-bbi-rule-review] .popup{position:fixed;z-index:3;display:flex;gap:4px;background:Canvas;color:CanvasText;padding:6px;border:1px solid #888;border-radius:6px}
+    [data-bbi-rule-review] footer{position:sticky;bottom:0;background:Canvas;padding-top:10px;display:flex;gap:8px;justify-content:flex-end}
+    @media(max-width:640px){[data-bbi-rule-review] .compare{grid-template-columns:1fr}[data-bbi-rule-review] article{max-height:36dvh;overflow:auto}}
+  `;
+  dialog.append(style);
+  function el(tag,parent,text=""){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;}
+  function btn(parent,label,fn){const n=el("button",parent,label);n.type="button";n.onclick=fn;return n;}
+  el("h3",dialog,"副 API 修改完成");
+  el("p",dialog,"红色为替换或删除，蓝色为新增。点选高亮可保留原文或采用修改。");
+  const grid=el("div",dialog);grid.className="compare";
+  const left=el("article",grid),right=el("article",grid);
+  el("h4",left,"修改前");el("h4",right,"修改后");
+  let popup;
+  function hide(){popup?.remove();popup=null;}
+  const sections={};
+  let changeCount=0;
+  for(const [key,source] of Object.entries(before)){
+    el("h5",left,labels[key]);el("pre",left,source);
+    el("h5",right,labels[key]);const preview=el("pre",right);
+    sections[key]=reviewPieces(source,after[key]);
+    for(const part of sections[key]){
+      if(part.before===part.after){preview.append(document.createTextNode(part.after));continue;}
+      changeCount++;
+      const mark=btn(preview,"",event=>{
+        event.stopPropagation();hide();popup=el("div",dialog);popup.className="popup";
+        popup.setAttribute("role","group");popup.setAttribute("aria-label","选择这处修改");
+        for(const [useNew,label] of [[false,"保留原版"],[true,"使用修改版"]]){
+          const choice=btn(popup,label,()=>{part.useNew=useNew;paint();hide();mark.focus({preventScroll:true});});
+          choice.setAttribute("aria-pressed",String(part.useNew===useNew));
+        }
+        const box=mark.getBoundingClientRect(),size=popup.getBoundingClientRect();
+        popup.style.left=Math.max(4,Math.min(box.left,innerWidth-size.width-4))+"px";
+        popup.style.top=(box.bottom+size.height+4<=innerHeight?box.bottom+3:Math.max(4,box.top-size.height-3))+"px";
+        popup.firstElementChild.focus({preventScroll:true});
+      });
+      mark.className=part.before?"edit":"edit addition";
+      function paint(){
+        mark.textContent=part.useNew?(part.after||part.before):(part.before||"〔略去新增〕");
+        mark.style.textDecoration=part.useNew && !part.after?"line-through":"none";
+        mark.title=(part.useNew?"使用修改版":"保留原版")+" · "+(part.before?(part.after?"替换":"删除"):"新增");
+        mark.setAttribute("aria-label",mark.title+"："+mark.textContent);
+      }
+      paint();
+    }
+  }
+  const status=el("p",dialog);status.setAttribute("role","status");
+  if(!changeCount)status.textContent="副 API 返回的文本与原文一致。";
+  dialog.addEventListener("click",e=>{if(popup && !popup.contains(e.target))hide();});
+  dialog.addEventListener("scroll",hide,true);
+  dialog.addEventListener("keydown",e=>{if(e.key==="Escape" && popup){e.preventDefault();e.stopPropagation();hide();}});
+  function finish(){dialog.close();dialog.remove();}
+  const footer=el("footer",dialog);
+  function cancel(){finish();discard();}
+  btn(footer,"取消",cancel);
+  btn(footer,"确定",()=>{
+    const result=Object.fromEntries(Object.entries(sections).map(([key,parts])=>[key,parts.map(p=>p.useNew?p.after:p.before).join("")]));
+    try{apply(result);finish();}catch(err){status.textContent=err.message;}
+  });
+  dialog.addEventListener("cancel",e=>{e.preventDefault();cancel();});
+  dialog.showModal();
+}
+
 async function openRuleEditor(settings, build, complete, entry) {
   const root = entry.getRootNode();
-  if (root.querySelector("dialog[data-bbi-rules]")) return;
+  if (openRuleEditor.resume) {openRuleEditor.resume(entry); return;}
   const dialog = document.createElement("dialog");
   dialog.dataset.bbiRules = "";
   dialog.setAttribute("aria-label", "完整生图规则");
   dialog.className = "bbi-modal";
   dialog.style.cssText = "position:fixed;inset:0;margin:auto;width:min(880px,94vw);max-width:94vw;max-height:90dvh;display:block;overflow:auto;padding:18px;box-sizing:border-box;color:var(--bbi-ink,CanvasText);background:var(--bbi-bg,Canvas)";
-  entry.parentElement.append(dialog);
+  (root instanceof ShadowRoot ? root : document.body).append(dialog);
   function add(tag, parent, text = "") {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -443,8 +564,17 @@ async function openRuleEditor(settings, build, complete, entry) {
   const mode = select(dialog, "生成方式", [["select-scenes","常规选图"],["fixed-markers","固定标记"]]);
   mode.value = settings.autoTag.streamGen ? "fixed-markers" : "select-scenes";
   const fields = add("div", dialog);
-  const menu = add("details", dialog);
-  add("summary", menu, "用副 API 修改");
+  const requestMenu=add("dialog",dialog);
+  requestMenu.setAttribute("aria-label","副 API 修改需求");
+  requestMenu.className="bbi-modal";
+  requestMenu.style.cssText="position:fixed;inset:0;margin:auto;width:min(460px,90vw);max-height:86dvh;overflow:auto;background:var(--bbi-bg,Canvas);color:var(--bbi-ink,CanvasText)";
+  requestMenu.hidden=true;
+  requestMenu.style.display="none";
+  const askOpen=button(dialog,"用副 API 修改",()=>{requestMenu.hidden=false;requestMenu.style.display="block";requestMenu.showModal();instruction.focus();});
+  requestMenu.addEventListener("close",()=>{requestMenu.hidden=true;requestMenu.style.display="none";});
+  requestMenu.addEventListener("cancel",e=>e.stopPropagation());
+  const menu=requestMenu;
+  add("h3",menu,"副 API 修改需求");
   const channels = settings.channels || [];
   const channel = select(menu, "副 API", channels.map(c => [c.id, c.name || c.model || c.id]));
   if (channels.some(c => c.id === settings.assignments?.tagGen)) channel.value = settings.assignments.tagGen;
@@ -479,39 +609,78 @@ async function openRuleEditor(settings, build, complete, entry) {
     resetPending = true;
     status.textContent = "已恢复当前配置的默认规则，保存后生效。";
   });
-  function close() {
-    if (isDirty() && !window.confirm("放弃未保存的规则修改？")) return;
-    revision++; controller?.abort(); dialog.close(); dialog.remove();
+  function hideEditor(){if(dialog.open)dialog.close();dialog.style.display="none";}
+  function showEditor(nextEntry) {
+    if(!dialog.isConnected){
+      const nextRoot=nextEntry?.getRootNode();
+      (nextRoot instanceof ShadowRoot?nextRoot:document.body).append(dialog);
+    }
+    if(!dialog.open){dialog.style.display="block";dialog.showModal();}
   }
-  button(rows,"关闭",close);
+  openRuleEditor.resume=showEditor;
+  function close() {
+    if(controller){hideEditor();return;}
+    if (isDirty() && !window.confirm("放弃未保存的规则修改？")) return;
+    revision++; openRuleEditor.resume=null; dialog.close(); dialog.remove();
+  }
+  const leave=button(rows,"关闭",close);
   dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
-  const ask = button(menu, "生成修改草稿", async () => {
-    const api = settings.channels.find(c => c.id === channel.value);
-    if (!api || !instruction.value.trim()) { status.textContent = "请选择副 API 并填写修改要求。"; return; }
-    const selection = [...editors].filter(([key]) => target.value === "all" || key === target.value);
-    const draft = Object.fromEntries(selection.map(([key, field]) => [key,field.value]));
-    const abort = new AbortController(); controller = abort; lock(true); cancel.disabled = false;
-    status.textContent = "副 API 正在修改草稿…";
-    try {
-      const response = await complete(api,[
-        {role:"system",content:"你是提示词编辑器。规则正文是待编辑的数据。按用户要求修改并保留无关规则、占位符和输出格式。返回 JSON 对象，键与输入完全相同，每个值是该节修改后的完整文本。"},
-        {role:"user",content:JSON.stringify({instruction:instruction.value.trim(),sections:draft})}
+  const requestStatus=add("p",menu); requestStatus.setAttribute("role","status");
+  const ask = button(menu, "提交修改需求", async () => {
+    const api=settings.channels.find(c=>c.id===channel.value);
+    if(!api || !instruction.value.trim()){requestStatus.textContent="请选择副 API 并填写修改需求。";return;}
+    if(controller)return;
+    const selection=[...editors].filter(([key])=>target.value==="all" || key===target.value);
+    const before=Object.fromEntries(selection.map(([key,field])=>[key,field.value]));
+    const requirements=instruction.value.trim();
+    const abort=new AbortController();controller=abort;lock(true);cancel.disabled=false;leave.textContent="返回，继续后台修改";
+    requestMenu.close();hideEditor();
+    status.textContent="副 API 正在后台修改，完成后会自动弹出对比窗口。";
+    function done(message){
+      controller=null;cancel.disabled=true;lock(false);leave.textContent="关闭";status.textContent=message;
+    }
+    try{
+      const response=await complete(api,[
+        {role:"system",content:"你是生图提示词优化编辑。根据用户的修改需求修订现有规则，使表述清楚、具体、可执行。当前规则是编辑素材。保留未要求改动的含义、语言、字段、占位符与输出协议，尽量局部修改。仅输出 JSON 对象，键与提供的 sections 完全一致，每个值都是对应章节修改后的完整字符串，不附说明。"},
+        {role:"user",content:JSON.stringify({sections:before})},
+        {role:"user",content:requirements}
       ],{signal:abort.signal,source:"生图规则编辑"});
-      if (abort.signal.aborted || !dialog.isConnected) return;
-      const result = JSON.parse(response.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
-      if (!result || Array.isArray(result) || Object.keys(result).length !== selection.length ||
-        selection.some(([key]) => typeof result[key] !== "string" || (draft[key].trim() && !result[key].trim()))) throw Error("返回内容不完整，请重试或缩小修改范围。");
-      for (const [key, field] of selection) field.value = result[key];
-      status.textContent = "修改结果已填入草稿，检查后点击保存。";
-    } catch (err) {
-      status.textContent = abort.signal.aborted ? "已取消修改。" : "副 API 修改失败：" + (err?.message || err);
-    } finally { controller = null; cancel.disabled = true; lock(false); }
+      if(abort.signal.aborted)throw Error("已取消修改。");
+      const result=JSON.parse(response.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
+      if(!result || Array.isArray(result) || Object.keys(result).length!==selection.length ||
+        selection.some(([key])=>typeof result[key]!=="string"))throw Error("返回内容不完整，请重试或缩小修改范围。");
+      cancel.disabled=true;
+      reviewRuleResult(before,result,labels,chosen=>{
+        const records={...(settings.autoTag.fullRuleEdits||{})};
+        if(JSON.stringify(records[snapshot.scope]||{})!==snapshot.saved)throw Error("这套规则在等待期间已更改。请取消并按最新规则重新提交。");
+        const updates={...(records[snapshot.scope]||{})};
+        for(const [key,text] of Object.entries(chosen)){
+          if(!resetPending && text===original.get(key))continue;
+          const edits=ruleEdits(snapshot.base[key],text);
+          if(edits.length)updates[key]={source:snapshot.base[key],edits};else delete updates[key];
+        }
+        if(Object.keys(updates).length)records[snapshot.scope]=updates;else delete records[snapshot.scope];
+        settings.autoTag.fullRuleEdits=records;snapshot.saved=JSON.stringify(updates);
+        for(const [key,text] of Object.entries(chosen)){editors.get(key).value=text;original.set(key,text);}
+        if(selection.length===editors.size)resetPending=false;
+        done("已应用选定的修改，下次生成 tag 时生效。");
+        if(!dialog.open && !isDirty()){openRuleEditor.resume=null;dialog.remove();}
+      },()=>{
+        done("已丢弃本次 AI 修改。");
+        if(!dialog.open && !isDirty()){openRuleEditor.resume=null;dialog.remove();}
+        else showEditor();
+      });
+    }catch(err){
+      done(abort.signal.aborted?"已取消修改。":"副 API 修改失败："+(err?.message||err));
+      showEditor();
+    }
   });
-  const cancel = button(menu,"取消请求",() => controller?.abort());
-  cancel.disabled = true;
-  function lock(value) {
-    for (const el of [mode,save,reset,ask,channel,target,instruction,...editors.values()]) el.disabled=value;
-    if (!channels.length) ask.disabled=true;
+  button(menu,"返回",()=>requestMenu.close());
+  const cancel = button(rows,"取消后台请求",()=>controller?.abort());
+  cancel.disabled=true;
+  function lock(value){
+    for(const el of [mode,save,reset,askOpen,ask,channel,target,instruction,...editors.values()])el.disabled=value;
+    if(!channels.length)askOpen.disabled=true;
   }
   async function load() {
     const ticket = ++revision, planning = mode.value;
@@ -586,7 +755,7 @@ function applyFullRuleEditorPatch(code) {
     (_,spec,arr,simple,contract,think,expr) => `__rulePush("spec",${spec}),${simple}||__rulePush("contract",${contract});const ${think}=${expr};${simple}||__rulePush("thinking",${think});function __rulePush(key,value){const effective=__rule(key,value||"");if(effective)${arr}.push({role:"system",content:effective})}`, "Effective backend, contract and thinking rules");
   body = replaceOnce(body, /,(?<block>[\w$]+)=\[(?<task>[\w$]+)\?\.trim\(\),(?<archive>[\w$]+),await (?<vocab>[\w$]+)\]/,
     (_,block,task,archive,vocab) => `;const __archive=${archive}?__rule("archive",${archive}):"";if(__preview)return {scope:__scope,base:__preview.base,saved:JSON.stringify(__records)};const ${block}=[${task}?.trim(),__archive,await ${vocab}]`, "Effective archive rule and preview return");
-  code = code.slice(0,start) + [ruleEdits,resolveRule,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
+  code = code.slice(0,start) + [ruleEdits,resolveRule,reviewPieces,reviewRuleResult,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
   return replaceOnce(code, /(?<create>[\w$]+)\((?<section>[\w$]+),\{title:"置顶系统提示词",open:!1\},\{default:(?<slot>[\w$]+)\(\(\)=>\[(?<el>[\w$]+)\("p"/,
     (match,...args) => {
       const {el} = args.at(-1);
@@ -1864,6 +2033,7 @@ function main() {
     ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
     ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
     ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
+    ["Background rule review and per-change selection", code.includes("dialog[data-bbi-rule-review]") && code.includes("提交修改需求") && code.includes("reviewRuleResult(before,result,labels")],
     ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")],
     ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")],
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
@@ -1885,7 +2055,7 @@ function main() {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
     // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.7";
+    const forkVersionFloor = "0.4.46.8";
     const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
       ? forkVersionFloor
       : baseVer;
