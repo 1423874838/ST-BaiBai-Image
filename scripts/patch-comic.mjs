@@ -30,6 +30,13 @@ const DIALOGUE_V2_ADDENDUM = [
   "- 示例片段:Base 含 text, chinese text；characters[0].tag 末尾为 pink speech bubble with black text, 縦書き, The pink speech bubble is in the upper right of the panel, and its tail points to her mouth.\\nText: 欢迎回来。"
 ].join("\n");
 
+const OFFSCREEN_REACTION_RULE = [
+  "【同场画外角色的 Q 版小头像】角色确实在场、本格主体画面没有拍到她，且正文需要交代她在这一刻的反应或发言时，可加一个小型 Q 版头像。它是本格的边角标记，不另开分格，不画第二具身体，不增加 Base 人数，也不触发回忆或想象云朵。同一角色已在本格主体中清晰出镜时省略。单人特写也可用这个方法交代另一方的反应。",
+  "先确认头像主人和对白主人。甲说话、乙只作反应时，把乙的头像贴在甲的气泡外角，例如左下角；该泡仍属甲，颜色取甲的主发色，尾尖仍指甲。乙在画外说话时，可只呈现乙自己的对白气泡，乙的头像贴该泡外角，尾巴朝乙的画外位置；全彩时用乙的主发色，黑白时用灰阶。若乙有正式回答，把回答写进乙自己的气泡。无对白泡时可贴本格留白处。选角须避开正文、尾尖及下一泡的阅读入口。",
+  "头像独立放进 characters[]，name 用 reaction_head_N，tag 写所属画格、头像主人的姓名或固定外貌、tiny chibi reaction head, head only 及具体角落。按此刻状态还原发型、头饰、眼神、眉口和脸朝向。嘴部正被占用时沿用原文可见口型和神态，不画成开口说话。成年角色在亲密情境中的口部动作按当下镜头与原文处理；未成年或年龄不明的角色用非露骨的表情反应。",
+  "小字为可选项。漫画文字开启时，每个头像旁最多一条贴近头像的无框手写短注，状态词或简短回应均可，例如『一愣』或『知道啦』。全文限 1～5 个简体汉字，不加符号。在头像自己的 tag 中写 small borderless handwritten aside，再以插件的 Text: 格式收尾；头像只作表情或文字关闭时省略短注与 Text:。正式对白仍走原画外对白格式，只写一次；不要把短注加进旁人的气泡或分配给 sfx_N。",
+].join(" ");
+
 const BUBBLE_STATE_SCOPE = "当前楼层的衣着和空间状态只约束泡外人物。memory_scene_N 和 chibi_scene_N 的动作、位置和可见服装取自该气泡对应的叙述；只有原文明说延续同一套衣服时才沿用。";
 
 // Exact default text from 0.4.46.4 for migrating saved presets.
@@ -54,6 +61,7 @@ const ADULT_BUBBLE_ACTION_RULE = [
 
 const DIALOGUE_THINKING_ADDENDUM = [
   "【对白与气泡思考及自查补充】",
+  OFFSCREEN_REACTION_RULE,
   "- 逐格规划时同步确认每格文字归属：对白/心声归对应角色槽位末尾 \\nText:；手绘拟声词必须建独立 sfx_N 槽位（带留白 center 与 negative:\"speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face\"，严禁放进 Base 行，也严禁在视觉词里写 not inside a speech bubble）；仅旁白/画外对白归 Base 行末尾。",
   "- 落笔前核对：全页分镜与格内多泡严格遵循日漫「从右到左、从上到下」阅读顺序（先发生/先说居右上、后反应居左下）；单气泡台词不超过 12 字；全彩模式下每条气泡颜色与发言人发色及英文位置句完全一致（不张冠李戴）；本页有文字时 Base 行已写 text, chinese text；所有 Text: 均为简体中文且严禁外包「」**【】{}()等符号；每条预期气泡在 Text: 前均已写明气泡类型、縦書き/横書き 及位置尾向英文句，Text: 后不再追加视觉标签。" + BUBBLE_SCENE_TRIGGER,
   BUBBLE_SCENE_DETAILS,
@@ -96,7 +104,8 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
       "日常对白用 round speech bubble，低声用 dashed-outline speech bubble，发抖用 trembling speech bubble，惊呼用 jagged speech bubble。角落的无框小字仅在原文确有补充语气时使用，写入所属 Text:。给脸、手和气泡预留互不遮挡的位置。",
       "【6　拟声词】可辨认声源才配中文拟声词。每组单建 sfx_N，独立于人物及 Base 人数。tag 写所属格位置、sound effects, chinese text、手绘质感，末尾写 \\nText: 和 1～3 字，如“沙沙”“咔嗒”。轻声用细线白描边，撞击可用粗笔锋；无声格保留安静。",
       "sfx_N.tag 内不写 bubble。negative 填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face。关闭 AI 默认角色位置时，center 贴近声源，有对白时避开嘴部和对白泡，沿用至少 0.30 的间距。拥挤时省去次要拟声词。",
-      "【7　人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应。不要用一串互相冲突的情绪词。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",
+      "【7　人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应。不要用一串互相冲突的情绪词。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。依下列画外反应规则选择局部近景或气泡角落的小头像。",
+      OFFSCREEN_REACTION_RULE,
       BUBBLE_SCENE_TRIGGER,
       BUBBLE_SCENE_DETAILS,
       ADULT_BUBBLE_ACTION_RULE,
@@ -155,7 +164,7 @@ export function applyCustomPanelStylesPatch(code) {
         `const _seen=new Set,_o=[];` +
         `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
         `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
-        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}):_rl})}` +
+        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}).replace("孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",${JSON.stringify("依下列画外反应规则选择局部近景或气泡角落的小头像。" + "\n" + OFFSCREEN_REACTION_RULE)}):_rl})}` +
         `return _o}` +
         `function ${jl}(${e},_c){return(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}.find(${t}=>${t}.id===${e})??${ga}[0]}`
       );
@@ -666,6 +675,7 @@ export function applyMinTriggerTokensPatch(code) {
 
 const SMALL_PANEL_RULE = [
   "【小分格取景约束】小分格（辅助小格、窄格、边角格、切入小格）尽量避免使用远景/全景（如 wide shot、long shot、establishing shot），优先采用特写（close-up）、近景或半身中景（upper body / medium shot）以保证人物面部表情与核心细节清晰可辨；远景仅保留给面积较大的主格或通栏格。",
+  OFFSCREEN_REACTION_RULE,
   "【日漫阅读顺序与分镜逻辑（强制）】严格遵循日本漫画「从右到左、从上到下」阅读顺序排布全页分镜与格内气泡：时间上先发生的动作/先说的话必须放在更靠右或更靠上的画格（如「右上 → 右下 → 左侧」或「顶部 → 右下 → 左下」），严禁把先发生的事件排在左侧而把后续反应排在右侧导致阅读倒置；同一格内多条气泡按先读居右上、后读居左下排列。分镜内容必须符合因果与时空逻辑，上一格的动作、姿势与对白自然衔接下一格的反应与结果，不得跳戏、断层或自相矛盾；同一页跨分镜中角色间已建立的相对位置与持续肢体接触，只要文段未明确描写解除或改变，须在拍到对应部位的后续画格中持续保持。",
   "【双人互动连贯（避免反应格变孤立单人）】连续双人互动或服务场景中，切到单方表情/对白反应格时，必须收紧为脸部或肩部以上特写（face close-up / head and shoulders only, cropped above chest），可在前景或画格底部边缘保留互动线索（如另一方发丝、搭在肩上的手、动作牵引感或明确视线），禁止切出单人独自完整入镜的中景/全景。",
   "【分镜信息量、防重复与防无意义水格】严禁连续分镜内容重复：同一页内相邻画格之间、以及前后连续两张漫画之间，必须存在明显的动作阶段推进、机位/景别切换或表情转折，禁止把相同机位、相同构图或同一动作换说法重复绘制（未进入新阶段时切换观察角度、切入特写、转给表情反应或直接合并画格）。严禁无意义水格：每一格都必须承载实质剧情、核心互动动作、关键情绪反应、高价值视觉焦点或重要对白，禁止为了凑格数插入无叙事价值的纯过渡空镜（如单纯膝盖/小腿挪动、脚踝、空白床单、衣角等）；信息量不足时直接减少格数或扩大主格，不塞水格。",
@@ -1593,6 +1603,7 @@ function main() {
     ["Runtime negative text exclusion", code.includes('"text","speech bubble","thought bubble"')],
     ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
     ["Separate outer wardrobe and imagined scene state in both generators and planning", code.split(BUBBLE_STATE_SCOPE).length - 1 === 3],
+    ["Offscreen reaction heads in both generators, planning, preset and migration", code.split(OFFSCREEN_REACTION_RULE).length - 1 === 5],
     ["Memory and imagined bubble prompts in all four paths plus preset migration", code.split(BUBBLE_SCENE_TRIGGER).length - 1 === 5 && code.split(BUBBLE_SCENE_DETAILS).length - 1 === 5],
     ["Adult bubble action rule in both generators, dialogue check and default style", code.split(ADULT_BUBBLE_ACTION_RULE).length - 1 === 4],
     ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
@@ -1621,7 +1632,7 @@ function main() {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
     // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.5";
+    const forkVersionFloor = "0.4.46.6";
     const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
       ? forkVersionFloor
       : baseVer;
