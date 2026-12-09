@@ -49,6 +49,8 @@ const LEGACY_BUBBLE_PARAGRAPH = [
 const BUBBLE_SCENE_TRIGGER = "【云朵气泡的画风】先判断泡内所画的事件。角色讲起或在心中想起确实发生过的具体往事，用云朵气泡画出回忆，尾随小圆泡指向回忆者。泡内沿用本页的全局画风、正常人物比例、线条与着色，独立槽命名 memory_scene_1、memory_scene_2 等；Base 和该回忆槽的视觉 tag 都不写 chibi、super deformed 或 Q 版。即使以对白讲述，往事仍按回忆处理。角色对尚未发生的事作假设、想象，或口述其他可视化的非回忆情景时，沿用 Q 版云朵与 chibi_scene_N，泡内写 chibi, super deformed, full body。同一段先回忆再设想时，按各自事件分别选画风。只笼统提及往事而无可画内容时，省略泡内小场景。";
 const BUBBLE_SCENE_DETAILS = "给云朵留足空间，以 inside a cloud-shaped thought bubble 定位泡内场景。常规场景在 Base 所属格和对应的角色槽位写明动作、对象、相对站位及必要道具。双人可分槽并在泡内错开 center。角色面部入镜时按当时的反应写表情；外貌沿用角色设定，衣着取自泡内事件。仅对 Q 版槽应用下文标有 chibi_scene_N 的细则。";
 
+const ROMCOM_CLOUD_RULE = "【口述、回忆与想象云朵】目标 P/M 中口述具体经历、想起往事或设想情景时，本预设在云朵内部统一用 Q 版人物（chibi, super deformed, full body），另建 chibi_scene_N。旁白明确写出某人想起的事件也适用。给 large cloud-shaped thought bubble 留足面积，小圆泡连回讲述、回忆或想象者的头部。仅出现『想起往事』而无具体可画内容时省略。常规场景在 Base 所属格和泡内槽位同步画出谁向谁做什么、站位、朝向和关键道具；双人同槽时分别描述，分槽时仍落在同一个云朵内。";
+
 const ADULT_BUBBLE_ACTION_RULE = [
   "【云朵内画面的取材】只读目标 P/M 文段中引出这个云朵的那段口述、回忆或想象。先分清泡外谁在讲述、回忆或想象，以及泡内谁在何处做什么，再把原文明示的主要动作写入对应角色的视觉 tag。表情、反应、道具和站位只作补充；原文只有反应时，保留已知细节，省略无法确定的动作或姿势。",
   "【泡内角色表情】逐一判断每位 Q 版角色在气泡所画瞬间的反应。面部入镜时，将原文明确描述或由当下反应支持的表情写成具体英文视觉 tag，放在对应的 chibi_scene_N.tag 内。同一槽位有多人时，把各自的表情紧跟在所属角色的动作之后。失落可用 downcast eyes, drooping eyebrows；明确NSFW场景中，按照原文情景输出性爱时的表情tag。眉眼、视线和嘴部须与当下情绪一致，不能把紧张、伤心或不适统一写成微笑，也不能照搬泡外讲述者的表情。原文缺少情绪线索时用 neutral expression；面部未入镜时省略表情 tag。",
@@ -84,30 +86,30 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
     id: "custom_romcom_daily",
     label: "日式男性向恋爱漫画（专业重构）",
     description:
-      "日式右开本排版、动作与镜头连续、发言人气泡配色、云朵气泡与独立拟声词。",
+      "按事件选择五种右开本版面，保持动作连续，按发言人配色，按声源定位拟声词，具体回忆与想象用 Q 版云朵。",
     rule: [
       "日式男性向恋爱漫画（专业重构）分镜稿。以读者在这一页看见和理解的顺序组织画面。保留当前预设的人物造型、线条和着色。",
       "【1　取舍原文】先确定这页结束时，读者比开头多知道了什么。只取原文支持的事件、说话人和反应。每格画一个可定格的瞬间。先保住事件因果、人物归属和阅读顺序，再选择版面效果。按插件原有格式直接输出，规划过程不写进图或台词。",
       "【2　分配镜头】先找本页最值得读者停留的一格。决定关系变化的动作、第一次看清的神情或关键答复可以占大格。铺垫、动作细节和短促反应使用小格，信息足够就收页。一次递物通常只需读清“谁递给谁”和“对方怎样回应”，不必拆成逐帧动作。",
       "恋爱戏用可见的表演呈现潜台词。原文写迟疑，可在答话前留一格手停在半空或视线移开的无言反应。相同机位可以重复，前提是第二格有读者能辨认的变化。删除后不影响理解或情绪停顿的格直接合并。不要为了增加格数虚构下一步动作。",
       "【3　构成页面】整页从右上开始，同排右→左，读完一排才转下一排最右。以格沟区分排组。Base 依实际阅读顺序用英文写总格数和各格位置、景别、主体、事件。角色、文字和音效槽复用同一位置句。云朵、气泡、装饰性出框不计格数，承载独立瞬间且有格框的插格计一格。",
-      "按本页内容选一种主版面：",
-      "A　日常问答。用双人中景交代距离与方位，关键反应再切近。两人均在场且动作清楚时，可在一格完成问答。",
-      "B　动作与反应。出血主格承载动作，读者视线离开主焦点时才进入左侧反应插格。避免插格抢先泄露反应。",
-      "C　人物亮相。右侧纵向主格先读，左栏小格自上而下。需要破框时，在 Base 与该人物 tag 同写 outside border, breaking frame 和具体越框部位。保留格沟转折、人物眼睛与对白尾尖。",
-      "D　回忆转场。选择黑沟、柔边或关键物件衔接，明确回忆所属人物。返回现在时复现先前场景中的位置或物件。由角色讲述或想起的具体情景按下文云朵规则处理。",
-      "E　整页单格。把真正的揭示或情感落点留给一个大画面，按原有上限每轮最多两页。连续多页时，可用前页最后一格提出问题，下一页右上第一格揭示原文已有的答案。",
+      "按事件选择页面骨架。A～E 都是选项，允许省略插格、减少排数、改变主格大小或只用一格。同页选一个主结构，先给对白、动作和视线留出空间，再用其余面积交代环境。边到边铺满、窄沟（edge to edge, narrow gutters）以所选留白设置为准。",
+      "A　日常问答或约会。空间尚未建立时，可在顶排右窄格交代来人，左宽格接双人互动，中排切有信息的细节，底部通栏落在回答或结果。已知两人位置时直接切入动作；一句问答也可同格。常用 crisp solid black borders, narrow white gutters。",
+      "B　动作先于反应。full-bleed panel 先呈现主要动作，只有眼神或手势带来新信息时才在主格左侧阅读出口放悬浮小格。明确所属主格和先读的动作，同组插格从右至左；若会抢读，就改独立窄格。",
+      "C　人物亮相或大动作。右栏通高主格只占一个阅读位置，接着读左栏从上到下的小格。回眸、急转身或递物确需强调时，在 Base 对应句和人物 tag 同写 outside border, breaking frame，指明哪个部位从哪条边越出，例如 her outstretched hand crosses the left border into the gutter。手或头发盖在框线上，只伸入邻格背景边缘，避开眼睛、气泡、尾尖和沟线转折。远景或拥挤小格保持完整边框。",
+      "D　主观转场或情绪沉浸。必要时以 black gutters, dark page background 把一组镜头连起来，脸部细节可用 soft feathered blend；只有原文有旁白时才加 rectangular narration box。一个贯穿切场的物件足以交代前后时，可只留物件切入格。回到当下时复现先前的位置或道具，具体回忆归属按云朵规则。",
+      "E　重大揭示、表白或强烈情绪落点可用 full page comic，以单一动作和视线承托整页；按情绪选局部光影、集中线或安静背景。一次生成最多两张此类整页单格。若停在手势、眼神或一句答复更准确，可用窄格收页。",
       "遇到跨栏、插格或人物出框，沿格沟试读一遍。若“先读左侧反应还是右下动作”有两种答案，就改用横排。三格问答示意：右上两人同框、甲发问 → 左上乙停顿 → 下方通栏乙回答。仅作顺序示例，人物、台词与道具从本段取材。",
       "【4　调度和连续性】先确定同场人物位于画面哪侧、面向谁、谁拿着什么。近景保留辨认对象所需的一处线索，如另一人肩部或同一件道具。视线反打须相接。换到互动轴另一侧之前，用正面中性机位、较宽全景或可见的人物移动重新交代站位。",
       "区分人物自己的左手与画面左侧。涉及交接，只写这一瞬间谁伸手、谁握住物件、支点在哪里，下一格从上一格结果开始。肩、肘、腕的方向应能连成相容的姿态。裁切掉的肢体或衣物省略。同一原地场景保留一处稳定背景参照，细节集中在表情、接触点或关键物件上。",
       "【5　对白与文字】先从原文确定每句由谁说、对谁说，再安排气泡。每个角色只在所属格的角色槽位末尾写自己的 Text:，每泡对应一句，单泡最多 12 字。优先保留原句的意图和语气。听者特写仍可呈现对方的画外对白，尾巴朝发声的画外方向。",
       "同排气泡先右后左，换排从右重新开始。全彩用发言者主发色，英文气泡 tag 与英文位置句使用同一颜色名，字色用对比清楚的黑或白。相同发色靠位置和尾尖区分，发色不明用中性色。黑白页使用灰阶。对白尾尖指嘴，心声小圆泡指头，旁白用无尾矩形框。若尾巴交叉，先移动气泡或拆格，保留对话次序。",
-      "日常对白用 round speech bubble，低声用 dashed-outline speech bubble，发抖用 trembling speech bubble，惊呼用 jagged speech bubble。角落的无框小字仅在原文确有补充语气时使用，写入所属 Text:。给脸、手和气泡预留互不遮挡的位置。",
-      "【6　拟声词】可辨认声源才配中文拟声词。每组单建 sfx_N，独立于人物及 Base 人数。tag 写所属格位置、sound effects, chinese text、手绘质感，末尾写 \\nText: 和 1～3 字，如“沙沙”“咔嗒”。轻声用细线白描边，撞击可用粗笔锋；无声格保留安静。",
-      "sfx_N.tag 内不写 bubble。negative 填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face。关闭 AI 默认角色位置时，center 贴近声源，有对白时避开嘴部和对白泡，沿用至少 0.30 的间距。拥挤时省去次要拟声词。",
-      "【7　人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应。不要用一串互相冲突的情绪词。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。依下列画外反应规则选择局部近景或气泡角落的小头像。",
+      "日常对白用 round speech bubble，耳语用 dotted 或 dashed-outline speech bubble，颤声用 wavy 或 trembling speech bubble，惊呼用 jagged speech bubble。短促呼吸可用脸侧细线迷你气息泡，1～3 字写入本人 Text:；无框吐槽同样归本人。对白泡数与对白句数一一对应，画外反应头像和音效不占对白泡。",
+      "【6　拟声词】先找声源再写字。脚步声在落脚处，咔嗒在碰响的扣件旁；安静反应可留空。每组用一个独立 sfx_N，省略于 Base 的人数、画格句和 Text:。槽位写所属格位置、sound effects, chinese text 和笔触，末尾以 \\nText: 写 1～3 字简体拟声词。轻声用 slightly tilted hand lettering with a clean white outline；碰撞用 black brush strokes with dry-brush streaks and tapered ends。",
+      "sfx_N.tag 内不写 bubble。negative 填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face。关闭 AI 默认角色位置时，center 贴实际声源。同格还有对白时，先安排气泡在声源对角侧，与嘴和气泡至少相距 0.30；无法兼顾时保留关键对白，省略次要音效。",
+      "【7　人物反应与云朵】先找视线终点，再写眉眼和嘴的可见变化。迟疑可停住手、避开目光；惊讶可睁大眼睛；害羞可红耳、抿唇。选择原文支持的一两项。双人戏切单方反应时，可用 face close-up 或 head and shoulders only，以对方一截衣袖、发丝或明确的反打视线保持联系。仅在轻松吐槽或反差笑点偶用下列画外 Q 版头像；严肃、心动或亲密段落用画内特写。此限制只管孤立小头像。",
       OFFSCREEN_REACTION_RULE,
-      BUBBLE_SCENE_TRIGGER,
+      ROMCOM_CLOUD_RULE,
       BUBBLE_SCENE_DETAILS,
       ADULT_BUBBLE_ACTION_RULE,
       "【8　NSFW / 亲密场景女性身体细化描写与特写镜头规则】",
@@ -115,8 +117,8 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
       "  ① 体态与曲线忠实人设：按角色设定精准写出胸部尺寸（flat chest / small breasts / medium breasts / large breasts / huge breasts），细化腰臀曲线（narrow waist, wide hips, soft thighs）、锁骨肩颈（collarbone, bare shoulders）、背部脊线与腿部轮廓，严禁违背人设随意夸大或畸形描绘。",
       "  ② 肌肤光影与物理互动细节：随情绪与升温叠加细腻肌肤层次——红晕蔓延（full-body blush, chest blush, ear blush, flushed skin）、细密汗珠与水光质感（sweat, glistening skin, shiny skin, steaming body）、衣物半褪/掀起的真实褶皱与勒痕（clothes pull, skirt lift, strap slip, tousled clothes, elastic indentation），以及手指按压或肢体贴合时的真实软组织微陷（soft skin indentation where fingers press），只写画笔可见的物理细节。",
       "- NSFW / 亲密场景特写镜头与切入格（Cut-In）规则：",
-      "  ① 每格单一核心视觉焦点：优先聚焦当前剧情最具张力的可见部位与接触点——胸部与锁骨曲线（chest / cleavage focus）> 臀胯与大腿曲线（hip / ass / thigh focus）> 腰腹与衣物半褪层次（midriff / clothes lift focus）> 手指按压/牵引/贴合的核心接触点 > 迷离/含泪微表情特写（teary eyes, flushed face, trembling），每格只锁 1 个主焦点不贪多。",
-      "  ② 大胆收紧景别与前景连贯：特写格采用 close-up / extreme close-up 配合浅景深突出肌肤光影与接触受力；未入镜部位的服饰一律不写（防止画面被迫拉远把已脱/画外衣物画回）；同时在画面边缘保留另一方的手、发丝或衣袖作为互动锚点，维持双人亲密张力；亲密高潮瞬间直接切入整页单格（full page comic）呈现极致情绪与光影定格。",
+      "  ① 每格只选一个能讲清变化的视觉焦点。靠近时距离如何改变、接触时哪只手落在哪里、回答时眼神如何变化，由这一拍决定取手、肩颈、身体局部还是表情。原文有连续变化时才切第二个角度。",
+      "  ② close-up 或 extreme close-up 只保留镜内可见的衣褶、光影和接触痕迹。可在边缘留另一方的手、发丝或衣袖作连续性参照。情绪落点按版面 E 判断；浅景深须保住关键动作的可读性。",
       "【9　交稿检查】按右上起读的顺序检查三遍：先读格，只看画面能否理解变化；再看手与视线，前后站位、持物和衣着是否接得上；最后只读气泡，逐句核对发言者、颜色、位置、尾尖与 Text:。删去画外细节和会诱发误画的词（如 wearing contact lenses）。全页不追加画师、媒介或渲染风格 tag，局部漫画演出只写进所属画格。",
     ].join("\n")
   }
@@ -147,6 +149,14 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
 }
 
 
+// Identifies the stock rule shipped before the flexible-layout revision, including its cloud text.
+function isPreviousRomcomDefault(rule) {
+  if (rule.length !== 5691) return false;
+  let hash = 2166136261;
+  for (let i = 0; i < rule.length; i++) hash = Math.imul(hash ^ rule.charCodeAt(i), 16777619);
+  return (hash >>> 0) === 147904248;
+}
+
 export function applyCustomPanelStylesPatch(code) {
   // C1. Panel style lookup helper (Jl) + __bbiDefaultCustomPanelStyles + __bbiNormCustomPanelStyles
   // Supports both brand-new custom styles AND non-destructive overrides of built-in styles.
@@ -159,13 +169,14 @@ export function applyCustomPanelStylesPatch(code) {
       jlName = jl;
       return (
         `const __bbiDefaultCustomPanelStyles=${JSON.stringify(DEFAULT_CUSTOM_PANEL_STYLES)};` +
+        isPreviousRomcomDefault.toString() +
         `function __bbiNormCustomPanelStyles(_l){` +
         `if(_l===void 0)return __bbiDefaultCustomPanelStyles.map(_x=>({..._x}));` +
         `if(!Array.isArray(_l))return[];` +
         `const _seen=new Set,_o=[];` +
         `for(const _x of _l){if(!_x||typeof _x!="object")continue;` +
         `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
-        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}).replace("孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",${JSON.stringify("依下列画外反应规则选择局部近景或气泡角落的小头像。" + "\n" + OFFSCREEN_REACTION_RULE)}):_rl})}` +
+        `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);if(_id==="custom_romcom_daily"&&isPreviousRomcomDefault(_rl)){_o.push({..._x,id:_id,label:_lb,description:(!_ds||_ds==="日式右开本排版、动作与镜头连续、发言人气泡配色、云朵气泡与独立拟声词。")?__bbiDefaultCustomPanelStyles[0].description:_ds,rule:__bbiDefaultCustomPanelStyles[0].rule});continue}if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}).replace("孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",${JSON.stringify("依下列画外反应规则选择局部近景或气泡角落的小头像。" + "\n" + OFFSCREEN_REACTION_RULE)}):_rl})}` +
         `return _o}` +
         `function ${jl}(${e},_c){return(Array.isArray(_c)?_c.find(${t}=>${t}.id===${e}):void 0)??${ga}.find(${t}=>${t}.id===${e})??${ga}[0]}`
       );
@@ -781,7 +792,12 @@ function applyFullRuleEditorPatch(code) {
   body = prefix + `
     const __scope=JSON.stringify([${env}.backend,${env}.backend==="nai"?[${env}.nai.model,${env}.nai.comicMode,${env}.nai.comicPanelStyle,${env}.nai.comicAnalysisMode]:${env}.backend==="comfyui"?${env}.comfy?.id:null,${profile}.nl,${plan},${options}.activeTopSystemPromptId||""]);
     const __records=${options}.fullRuleEdits?.[__scope]||{};
+    const __panelSettings=${env}.backend==="nai" && ${env}.nai;
+    const __romcomCloud=__panelSettings?.comicMode && __panelSettings.comicCustomPanelStyles?.find(style=>style.id===__panelSettings.comicPanelStyle)?.rule?.includes("【口述、回忆与想象云朵】");
     function __rule(key,base){
+      if(__romcomCloud && (key==="spec" || key==="thinking")){
+        base=base.replaceAll(${JSON.stringify(BUBBLE_SCENE_TRIGGER)}, "具体口述、回忆和想象统一按所选分镜的云朵规则，以 chibi_scene_N 绘制。");
+      }
       if(__preview){__preview.base[key]=base;return base}
       return __records[key]?resolveRule(base,__records[key]).value:base;
     }
@@ -2093,7 +2109,7 @@ function main() {
     ["Runtime monochrome negative", code.includes("color, colorful, vibrant colors")],
     ["Separate outer wardrobe and imagined scene state in both generators and planning", code.split(BUBBLE_STATE_SCOPE).length - 1 === 3],
     ["Offscreen reaction heads in both generators, planning, preset and migration", code.split(OFFSCREEN_REACTION_RULE).length - 1 === 5],
-    ["Memory and imagined bubble prompts in all four paths plus preset migration", code.split(BUBBLE_SCENE_TRIGGER).length - 1 === 5 && code.split(BUBBLE_SCENE_DETAILS).length - 1 === 5],
+    ["Default cloud rule, preset override and saved preset migration", code.split(BUBBLE_SCENE_TRIGGER).length - 1 === 5 && code.split(BUBBLE_SCENE_DETAILS).length - 1 === 5 && code.includes(ROMCOM_CLOUD_RULE)],
     ["Adult bubble action rule in both generators, dialogue check and default style", code.split(ADULT_BUBBLE_ACTION_RULE).length - 1 === 4],
     ["Custom panel styles helper", code.includes("__bbiNormCustomPanelStyles")],
     ["Custom panel styles default template", code.includes("custom_romcom_daily")],
