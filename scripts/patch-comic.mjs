@@ -36,6 +36,7 @@ const BUBBLE_SCENE_TRIGGER = "目标 P/M 文段中，角色口头讲述具体经
 
 const ADULT_BUBBLE_ACTION_RULE = [
   "【云朵内画面的取材】只读目标 P/M 文段中引出这个云朵的那段口述、回忆或想象。先分清泡外谁在讲述、回忆或想象，以及泡内谁在何处做什么，再把原文明示的主要动作写入对应角色的视觉 tag。表情、反应、道具和站位只作补充；原文只有反应时，保留已知细节，省略无法确定的动作或姿势。",
+  "【泡内角色表情】逐一判断每位 Q 版角色在气泡所画瞬间的反应。面部入镜时，将原文明确描述或由当下反应支持的表情写成具体英文视觉 tag，放在对应的 chibi_scene_N.tag 内。同一槽位有多人时，把各自的表情紧跟在所属角色的动作之后。失落可用 downcast eyes, drooping eyebrows；明确成年的亲密场景中，原文写到享受时可用 half-closed eyes, relaxed eyebrows, parted lips。眉眼、视线和嘴部须与当下情绪一致，不能把紧张、伤心或不适统一写成微笑，也不能照搬泡外讲述者的表情。原文缺少情绪线索时用 neutral expression；面部未入镜时省略表情 tag。",
   "泡内服装按每个角色分别判断：以原文明示的着装为先，其次用活动可确定的服装。例如在校上体育课且提到换好运动服，就画运动服；明确穿校服上课才写校服。只有地点、没有穿搭线索时，省略不确定的衣物 tag。场所、床铺和亲密气氛本身不构成裸露依据；明确 NSFW 画面的服装还须符合下文的可见部位要求。Base 如需提及服装，必须与该云朵槽位一致。",
   "别名、槽位名和 Q 版画风都不改变同一角色的年龄。",
   "【角色云朵气泡内的动作标签】仅当口述、回忆或想象的气泡画面明确描写性行为时，按该气泡原文选用具体英文动作 tag，写入对应 chibi_scene_N 的 tag。nsfw 只表示分级，不能替代动作。",
@@ -1578,7 +1579,12 @@ function main() {
   if (fs.existsSync(MANIFEST_PATH)) {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
-    mf.version = `${baseVer}-fix`;
+    // Keep the rebuilt release newer than the fork's published 0.4.46-fix.
+    const forkVersionFloor = "0.4.46.1";
+    const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
+      ? forkVersionFloor
+      : baseVer;
+    mf.version = `${releaseVersion}-fix`;
     mf.js = `dist/index.js?ver=${mf.version}`;
     if (FORK_REPO) {
       mf.homePage = `https://github.com/${FORK_REPO}`;
