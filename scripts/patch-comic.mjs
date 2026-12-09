@@ -5,6 +5,7 @@
  */
 
 import fs from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import vm from "node:vm";
 
@@ -1833,6 +1834,18 @@ function main() {
   }
   let code = fs.readFileSync(JS_PATH, "utf8").replace(/\r\n/g, "\n");
 
+  const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
+  if (typeof mf.version !== "string" || !mf.version.trim()) throw new Error("Missing upstream manifest version");
+  const upstreamVersion = mf.version.trim();
+  mf.version = upstreamVersion + "-fix";
+  if (FORK_REPO) mf.homePage = `https://github.com/${FORK_REPO}`;
+  const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
+  const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
+  if (!notes.includes(patchNote)) {
+    mf.release_notes = [patchNote, ...notes];
+  }
+
+
   // 1. Aw(e): normalize ", Text:" -> "\nText:" so wardrobe/outfit insertions stay before \nText:
   code = replaceOnce(
     code,
@@ -2050,6 +2063,18 @@ function main() {
     }
   }
 
+  // The settings badge, update comparison and asset URLs share the compiled version constant.
+  code = replaceOnce(code, /(\bconst [\w$]+=)("[^"\n]+")(?=;function [\w$]+\([\w$]+,[\w$]+\)\{const [\w$]+=new URL\([\w$]+,[\w$]+\);return [\w$]+\.searchParams\.set\("ver",([\w$]+)\))/,
+    (match, declaration, literal, versionName) => {
+      if (JSON.parse(literal) !== upstreamVersion || declaration !== `const ${versionName}=`) {
+        throw new Error("Upstream bundle version does not match manifest.json");
+      }
+      return declaration + JSON.stringify(mf.version);
+    }, "Align installed runtime version with fork manifest");
+  code = replaceOnce(code, /currentNotes:[\w$]+\[[\w$]+\]\?\?\[\](?=,latestNotes:)/,
+    () => "currentNotes:" + JSON.stringify(mf.release_notes), "Use installed release notes in settings");
+  code = code.replaceAll(`[柏宝绘] 已加载 v${upstreamVersion},`, `[柏宝绘] 已加载 v${mf.version},`);
+
   // 15. Syntax verification (ES Module compatible check via vm.Script)
   new vm.Script(code.replace(/\bimport\.meta\b/g, '({url:""})'), { filename: "dist/index.js" });
   console.log("OK [ESM syntax verification passed]");
@@ -2092,28 +2117,11 @@ function main() {
 
   fs.writeFileSync(JS_PATH, code, "utf8");
 
-  // 17. Update manifest.json
-  if (fs.existsSync(MANIFEST_PATH)) {
-    const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
-    const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
-    // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.9";
-    const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
-      ? forkVersionFloor
-      : baseVer;
-    mf.version = `${releaseVersion}-fix`;
-    mf.js = `dist/index.js?ver=${mf.version}`;
-    if (FORK_REPO) {
-      mf.homePage = `https://github.com/${FORK_REPO}`;
-    }
-    const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
-    const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
-    if (!notes.includes(patchNote)) {
-      mf.release_notes = [patchNote, ...notes];
-    }
-    fs.writeFileSync(MANIFEST_PATH, JSON.stringify(mf, null, 2) + "\n", "utf8");
-    console.log(`OK [manifest.json updated -> v${mf.version}]`);
-  }
+  // Keep local rebuilds cacheable independently of the public upstream-based version.
+  const revision = createHash("sha256").update(code).digest("hex").slice(0, 12);
+  mf.js = `dist/index.js?ver=${encodeURIComponent(mf.version)}&rev=${revision}`;
+  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(mf, null, 2) + "\n", "utf8");
+  console.log(`OK [manifest.json updated -> v${mf.version}]`);
 }
 
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
