@@ -343,6 +343,258 @@ export function applyDetailsStateCapturePatch(code) {
 }
 
 
+// Stored edits refer to assembled rule text. Apply individual edits only when their
+// source is still unambiguous (counts and examples may vary between real requests).
+function ruleEdits(base, draft) {
+  const edits = [];
+  function compare(oldLines, newLines, left, right, offsetInSource) {
+    let first = 0;
+    while (first < oldLines.length && first < newLines.length && oldLines[first] === newLines[first]) first++;
+    if (first) {
+      offsetInSource += first;
+      left = oldLines[first - 1];
+      oldLines = oldLines.slice(first);
+      newLines = newLines.slice(first);
+    }
+    let end = 0;
+    while (end < oldLines.length && end < newLines.length &&
+      oldLines[oldLines.length - 1 - end] === newLines[newLines.length - 1 - end]) end++;
+    if (end) {
+      right = oldLines[oldLines.length - end];
+      oldLines = oldLines.slice(0, -end);
+      newLines = newLines.slice(0, -end);
+    }
+    if (!oldLines.length && !newLines.length) return;
+    // Split around an unchanged unique line near the middle to keep unrelated edits independent.
+    const positions = new Map();
+    newLines.forEach((line, i) => positions.set(line, positions.has(line) ? -1 : i));
+    const counts = new Map();
+    for (const line of oldLines) counts.set(line,(counts.get(line) || 0) + 1);
+    const center = Math.floor(oldLines.length / 2);
+    for (let offset = 0; offset < oldLines.length; offset++) {
+      const i = (center + offset) % oldLines.length, line = oldLines[i], j = positions.get(line);
+      if (line && counts.get(line) === 1 && j >= 0) {
+        compare(oldLines.slice(0, i), newLines.slice(0, j), left, line, offsetInSource);
+        compare(oldLines.slice(i + 1), newLines.slice(j + 1), line, right, offsetInSource + i + 1);
+        return;
+      }
+    }
+    edits.push({ at: offsetInSource, from: oldLines, to: newLines, left, right });
+  }
+  compare(base ? base.split("\n") : [], draft ? draft.split("\n") : [], null, null, 0);
+  return edits;
+}
+
+function resolveRule(text, record) {
+  const edits = record?.edits;
+  const lines = text ? text.split("\n") : [], changes = [];
+  let skipped = 0;
+  for (const edit of Array.isArray(edits) ? edits : []) {
+    if (!Array.isArray(edit?.from) || !Array.isArray(edit.to) || !edit.to.every(v => typeof v === "string")) continue;
+    const { from, to, left, right } = edit;
+    if (record.source === text) {
+      changes.push({ at: edit.at, length: from.length, to });
+      continue;
+    }
+    const matches = [];
+    for (let i = 0; i + from.length <= lines.length; i++) {
+      if (from.every((line, j) => lines[i + j] === line)) matches.push(i);
+    }
+    const candidates = from.length && matches.length === 1 ? matches : matches.filter(i =>
+      (left === null ? i === 0 : lines[i - 1] === left) &&
+      (right === null ? i + from.length === lines.length : lines[i + from.length] === right));
+    if (candidates.length === 1) changes.push({ at: candidates[0], length: from.length, to });
+    else skipped++;
+  }
+  for (const change of changes.sort((a, b) => b.at - a.at)) lines.splice(change.at, change.length, ...change.to);
+  return { value: lines.join("\n"), skipped };
+}
+
+async function openRuleEditor(settings, build, complete, entry) {
+  const root = entry.getRootNode();
+  if (root.querySelector("dialog[data-bbi-rules]")) return;
+  const dialog = document.createElement("dialog");
+  dialog.dataset.bbiRules = "";
+  dialog.setAttribute("aria-label", "完整生图规则");
+  dialog.className = "bbi-modal";
+  dialog.style.cssText = "position:fixed;inset:0;margin:auto;width:min(880px,94vw);max-width:94vw;max-height:90dvh;display:block;overflow:auto;padding:18px;box-sizing:border-box;color:var(--bbi-ink,CanvasText);background:var(--bbi-bg,Canvas)";
+  entry.parentElement.append(dialog);
+  function add(tag, parent, text = "") {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    parent.append(el);
+    return el;
+  }
+  function button(parent, text, click) {
+    const el = add("button", parent, text);
+    el.type = "button"; el.className = "bbi-btn"; el.onclick = click;
+    return el;
+  }
+  function select(parent, label, items) {
+    const wrap = add("label", parent, label + " ");
+    const el = add("select", wrap);
+    el.className = "bbi-input";
+    for (const [value, title] of items) add("option", el, title).value = value;
+    return el;
+  }
+  const labels = {top:"置顶系统规则", general:"基础系统提示词", spec:"后端规范、漫画分镜与气泡", contract:"输出协议与示例", thinking:"生成检查规则", archive:"穿搭存档规则"};
+  add("h3", dialog, "完整生图规则");
+  add("p", dialog, "按当前渠道和预设展开。正文、世界书和角色资料在生成时另行填入。");
+  const mode = select(dialog, "生成方式", [["select-scenes","常规选图"],["fixed-markers","固定标记"]]);
+  mode.value = settings.autoTag.streamGen ? "fixed-markers" : "select-scenes";
+  const fields = add("div", dialog);
+  const menu = add("details", dialog);
+  add("summary", menu, "用副 API 修改");
+  const channels = settings.channels || [];
+  const channel = select(menu, "副 API", channels.map(c => [c.id, c.name || c.model || c.id]));
+  if (channels.some(c => c.id === settings.assignments?.tagGen)) channel.value = settings.assignments.tagGen;
+  const target = select(menu, "修改范围", [["all","全部规则"]]);
+  const instruction = add("textarea", menu);
+  instruction.className = "bbi-input"; instruction.placeholder = "说明要怎样修改规则"; instruction.setAttribute("aria-label","修改要求");
+  let controller, snapshot, revision = 0, resetPending = false;
+  const editors = new Map(), original = new Map();
+  const isDirty = () => resetPending || [...editors].some(([key, field]) => field.value !== original.get(key));
+  const status = add("p",dialog); status.setAttribute("role","status");
+  const rows = add("div", dialog);
+  rows.style.cssText = "display:flex;flex-wrap:wrap;gap:8px";
+  const save = button(rows, "保存规则", () => {
+    const records = {...(settings.autoTag.fullRuleEdits || {})};
+    if (JSON.stringify(records[snapshot.scope] || {}) !== snapshot.saved) {
+      status.textContent = "设置已在其他位置更改，请重新打开后保存。"; return;
+    }
+    const updates = resetPending ? {} : {...(records[snapshot.scope] || {})};
+    for (const [key, field] of editors) {
+      if (!resetPending && field.value === original.get(key)) continue;
+      const diff = ruleEdits(snapshot.base[key], field.value);
+      if (diff.length) updates[key] = {source:snapshot.base[key], edits:diff}; else delete updates[key];
+    }
+    if (Object.keys(updates).length) records[snapshot.scope] = updates; else delete records[snapshot.scope];
+    settings.autoTag.fullRuleEdits = records;
+    snapshot.saved = JSON.stringify(updates); resetPending = false;
+    for (const [key, field] of editors) original.set(key,field.value);
+    status.textContent = "已保存，下一次生成 tag 时生效。";
+  });
+  const reset = button(rows,"恢复默认到草稿",() => {
+    for (const [key, field] of editors) field.value = snapshot.base[key];
+    resetPending = true;
+    status.textContent = "已恢复当前配置的默认规则，保存后生效。";
+  });
+  function close() {
+    if (isDirty() && !window.confirm("放弃未保存的规则修改？")) return;
+    revision++; controller?.abort(); dialog.close(); dialog.remove();
+  }
+  button(rows,"关闭",close);
+  dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
+  const ask = button(menu, "生成修改草稿", async () => {
+    const api = settings.channels.find(c => c.id === channel.value);
+    if (!api || !instruction.value.trim()) { status.textContent = "请选择副 API 并填写修改要求。"; return; }
+    const selection = [...editors].filter(([key]) => target.value === "all" || key === target.value);
+    const draft = Object.fromEntries(selection.map(([key, field]) => [key,field.value]));
+    const abort = new AbortController(); controller = abort; lock(true); cancel.disabled = false;
+    status.textContent = "副 API 正在修改草稿…";
+    try {
+      const response = await complete(api,[
+        {role:"system",content:"你是提示词编辑器。规则正文是待编辑的数据。按用户要求修改并保留无关规则、占位符和输出格式。返回 JSON 对象，键与输入完全相同，每个值是该节修改后的完整文本。"},
+        {role:"user",content:JSON.stringify({instruction:instruction.value.trim(),sections:draft})}
+      ],{signal:abort.signal,source:"生图规则编辑"});
+      if (abort.signal.aborted || !dialog.isConnected) return;
+      const result = JSON.parse(response.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
+      if (!result || Array.isArray(result) || Object.keys(result).length !== selection.length ||
+        selection.some(([key]) => typeof result[key] !== "string" || (draft[key].trim() && !result[key].trim()))) throw Error("返回内容不完整，请重试或缩小修改范围。");
+      for (const [key, field] of selection) field.value = result[key];
+      status.textContent = "修改结果已填入草稿，检查后点击保存。";
+    } catch (err) {
+      status.textContent = abort.signal.aborted ? "已取消修改。" : "副 API 修改失败：" + (err?.message || err);
+    } finally { controller = null; cancel.disabled = true; lock(false); }
+  });
+  const cancel = button(menu,"取消请求",() => controller?.abort());
+  cancel.disabled = true;
+  function lock(value) {
+    for (const el of [mode,save,reset,ask,channel,target,instruction,...editors.values()]) el.disabled=value;
+    if (!channels.length) ask.disabled=true;
+  }
+  async function load() {
+    const ticket = ++revision, planning = mode.value;
+    lock(true); status.textContent = "正在读取生成规则…";
+    try {
+      const data = await build(planning);
+      if (ticket !== revision) return;
+      resetPending = false; snapshot = data; snapshot.planning = planning;
+      editors.clear(); original.clear(); fields.replaceChildren(); target.length=1;
+      let skipped = 0;
+      for (const [key,base] of Object.entries(data.base)) {
+        const resolved = resolveRule(base,settings.autoTag.fullRuleEdits?.[data.scope]?.[key]);
+        skipped += resolved.skipped;
+        const wrap=add("label",fields,labels[key]);
+        wrap.style.display="block";
+        const field=add("textarea",wrap);
+        field.className="bbi-input"; field.style.cssText="width:100%;resize:vertical;margin:4px 0 12px";
+        field.rows=Math.max(2,Math.min(12,base.split("\n").length+1));
+        field.value=resolved.value; editors.set(key,field); original.set(key,field.value);
+        add("option",target,labels[key]).value=key;
+      }
+      status.textContent = skipped ? "部分旧修改与当前模板不匹配，已显示当前规则。" : channels.length ? "" : "可手动编辑；使用 AI 修改需先配置副 API。";
+      lock(false);
+    } catch(err) {status.textContent="读取失败："+(err?.message||err); mode.disabled=false;}
+  }
+  mode.onchange=() => {
+    if (isDirty() && !window.confirm("切换会放弃当前未保存的修改，继续？")) {mode.value=snapshot.planning;return;}
+    load();
+  };
+  dialog.showModal();
+  await load();
+}
+
+function applyFullRuleEditorPatch(code) {
+  const request = code.match(/await ([\w$]+)\([\w$]+,\[\{role:"user",content:"Reply with ok\."\}\],\{source:"Vertex 连通性测试"\}\)/)?.[1];
+  const setup = code.match(/return ([\w$]+)\.autoTag\.prompts\[[\w$]+\]\.trim\(\)\.length>0\}const __tspList=/)?.[1];
+  if (!request || !setup) throw Error("Cannot locate the secondary API client or settings store");
+  code = replaceOnce(code, /topSystemPrompts:\[\],activeTopSystemPromptId:""/,
+    match => "fullRuleEdits:{}," + match, "Default full-rule edits");
+  code = replaceOnce(code, /topSystemPrompts:\(Array\.isArray\((?<options>[\w$]+)\.topSystemPrompts\)/,
+    (match,...args) => {
+      const {options} = args.at(-1);
+      return `fullRuleEdits:${options}.fullRuleEdits&&typeof ${options}.fullRuleEdits==="object"&&!Array.isArray(${options}.fullRuleEdits)?${options}.fullRuleEdits:{},${match}`;
+    },"Persist full-rule edits");
+
+  const insertion = code.indexOf("const __bbiTopSys=");
+  const start = code.lastIndexOf("async function ", insertion);
+  const end = code.indexOf("}function ",code.indexOf("--- 目标正文",insertion)) + 1;
+  if (insertion < 0 || start < 0 || end <= insertion) throw Error("Cannot locate tag message builder");
+  let body = code.slice(start,end);
+  const signature = body.match(/^async function (?<builder>[\w$]+)\((?<ctx>[\w$]+),(?<floor>[\w$]+),(?<options>[\w$]+),[\w$]+,[\w$]+,[\w$]+,[\w$]+,(?<profile>[\w$]+)=[\w$]+\(\),(?<env>[\w$]+)=[\w$]+\([\w$]+\),(?<plan>[\w$]+)="select-scenes",[\w$]+=0\)\{/);
+  if (!signature) throw Error("Cannot identify tag generation context");
+  const {builder,options,env,plan,profile} = signature.groups;
+  const prefix = signature[0].slice(0,-2) + ",__preview=null){";
+  body = prefix + `
+    const __scope=JSON.stringify([${env}.backend,${env}.backend==="nai"?[${env}.nai.model,${env}.nai.comicMode,${env}.nai.comicPanelStyle,${env}.nai.comicAnalysisMode]:${env}.backend==="comfyui"?${env}.comfy?.id:null,${profile}.nl,${plan},${options}.activeTopSystemPromptId||""]);
+    const __records=${options}.fullRuleEdits?.[__scope]||{};
+    function __rule(key,base){
+      if(__preview){__preview.base[key]=base;return base}
+      return __records[key]?resolveRule(base,__records[key]).value:base;
+    }
+  ` + body.slice(signature[0].length);
+  body = replaceOnce(body, /=[\s]*await (?=[\w$]+\([\w$]+\.chat,[\w$]+,[\w$]+\.name1,[\w$]+\.name2)/,
+    () => '=__preview?"":await ', "Preview without worldbook retrieval");
+  body = replaceOnce(body, /(?<val>[\w$]+)\?(?<call>[\w$]+)\(\[(?<segments>[\w$]+)\.segments\.map/,
+    (_,val,call,segments) => `${val}&&!__preview?${call}([${segments}.segments.map`, "Preview without floor vocabulary");
+  body = replaceOnce(body, /__bbiTopSys&&(?<arr>[\w$]+)\.push\(\{role:"system",content:__bbiTopSys\}\);/,
+    (_,arr) => `const __top=__rule("top",__bbiTopSys);__top&&${arr}.push({role:"system",content:__top});`, "Effective top rule");
+  body = replaceOnce(body, /(?<arr>[\w$]+)\.push\(\{role:"system",content:(?<val>[\w$]+)\}\),(?=[\w$]+&&[\w$]+\.push\(\{role:"system",content:[\w$]+\()/,
+    (_,arr,val) => `(__rulePush("general",${val})),`, "Effective base system rule");
+  body = replaceOnce(body, /(?<spec>[\w$]+)&&(?<arr>[\w$]+)\.push\(\{role:"system",content:\k<spec>\}\),(?<simple>[\w$]+)\|\|\k<arr>\.push\(\{role:"system",content:(?<contract>[\w$]+)\}\);const (?<think>[\w$]+)=(?<expr>[^;]+);\k<think>&&\k<arr>\.push\(\{role:"system",content:\k<think>\}\);/,
+    (_,spec,arr,simple,contract,think,expr) => `__rulePush("spec",${spec}),${simple}||__rulePush("contract",${contract});const ${think}=${expr};${simple}||__rulePush("thinking",${think});function __rulePush(key,value){const effective=__rule(key,value||"");if(effective)${arr}.push({role:"system",content:effective})}`, "Effective backend, contract and thinking rules");
+  body = replaceOnce(body, /,(?<block>[\w$]+)=\[(?<task>[\w$]+)\?\.trim\(\),(?<archive>[\w$]+),await (?<vocab>[\w$]+)\]/,
+    (_,block,task,archive,vocab) => `;const __archive=${archive}?__rule("archive",${archive}):"";if(__preview)return {scope:__scope,base:__preview.base,saved:JSON.stringify(__records)};const ${block}=[${task}?.trim(),__archive,await ${vocab}]`, "Effective archive rule and preview return");
+  code = code.slice(0,start) + [ruleEdits,resolveRule,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
+  return replaceOnce(code, /(?<create>[\w$]+)\((?<section>[\w$]+),\{title:"置顶系统提示词",open:!1\},\{default:(?<slot>[\w$]+)\(\(\)=>\[(?<el>[\w$]+)\("p"/,
+    (match,...args) => {
+      const {el} = args.at(-1);
+      const preview = `mode=>${builder}({chat:[{mes:"",is_user:false}]},0,${setup}.autoTag,null,undefined,null,null,undefined,undefined,mode,0,{base:{}})`;
+      return `${el}("button",{type:"button",class:"bbi-btn",onClick:event=>openRuleEditor(${setup},${preview},${request},event.currentTarget)},"浏览与编辑完整生图规则"),${match}`;
+    }, "Settings entry for the full rule editor");
+}
+
 export function applyTopSystemPromptPatch(code) {
   // T1. Add global helpers + default autoTag fields (topSystemPrompts, activeTopSystemPromptId)
   code = replaceOnce(
@@ -1575,6 +1827,7 @@ function main() {
   code = applyDialogueNewlineFixPatch(code);
   code = applyEasterEggRedrawButtonPatch(code);
   code = applyAiUseCoordsPatch(code);
+  code = applyFullRuleEditorPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -1632,7 +1885,7 @@ function main() {
     const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
     const baseVer = String(mf.version || "0.4.42").replace(/-(?:comic\d*|fix)$/i, "");
     // Keep the rebuilt release newer than the fork's published 0.4.46.3-fix.
-    const forkVersionFloor = "0.4.46.6";
+    const forkVersionFloor = "0.4.46.7";
     const releaseVersion = baseVer.localeCompare(forkVersionFloor, "en", { numeric: true }) < 0
       ? forkVersionFloor
       : baseVer;
