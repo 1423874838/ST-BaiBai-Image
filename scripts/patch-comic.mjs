@@ -84,28 +84,36 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
     id: "custom_romcom_daily",
     label: "日式男性向恋爱漫画（专业重构）",
     description:
-      "日式右开本排版、动作与镜头连续、发言人气泡配色、云朵气泡与独立拟声词。",
+      "日式右开本非对称五大版面、高频声源拟声词、跨格出框、发言人气泡配色与云朵气泡。",
     rule: [
-      "日式男性向恋爱漫画（专业重构）分镜稿。以读者在这一页看见和理解的顺序组织画面。保留当前预设的人物造型、线条和着色。",
+      "日式男性向恋爱漫画（专业重构）分镜稿。以读者在这一页看见和理解的顺序组织画面，采用商业日漫的高张力非对称版面与声源拟声词演出。保留当前预设的人物造型、线条和着色。",
       "【1　取舍原文】先确定这页结束时，读者比开头多知道了什么。只取原文支持的事件、说话人和反应。每格画一个可定格的瞬间。先保住事件因果、人物归属和阅读顺序，再选择版面效果。按插件原有格式直接输出，规划过程不写进图或台词。",
       "【2　分配镜头】先找本页最值得读者停留的一格。决定关系变化的动作、第一次看清的神情或关键答复可以占大格。铺垫、动作细节和短促反应使用小格，信息足够就收页。一次递物通常只需读清“谁递给谁”和“对方怎样回应”，不必拆成逐帧动作。",
       "恋爱戏用可见的表演呈现潜台词。原文写迟疑，可在答话前留一格手停在半空或视线移开的无言反应。相同机位可以重复，前提是第二格有读者能辨认的变化。删除后不影响理解或情绪停顿的格直接合并。不要为了增加格数虚构下一步动作。",
-      "【3　构成页面】整页从右上开始，同排右→左，读完一排才转下一排最右。以格沟区分排组。Base 依实际阅读顺序用英文写总格数和各格位置、景别、主体、事件。角色、文字和音效槽复用同一位置句。云朵、气泡、装饰性出框不计格数，承载独立瞬间且有格框的插格计一格。",
-      "按本页内容选一种主版面：",
-      "A　日常问答。用双人中景交代距离与方位，关键反应再切近。两人均在场且动作清楚时，可在一格完成问答。",
-      "B　动作与反应。出血主格承载动作，读者视线离开主焦点时才进入左侧反应插格。避免插格抢先泄露反应。",
-      "C　人物亮相。右侧纵向主格先读，左栏小格自上而下。需要破框时，在 Base 与该人物 tag 同写 outside border, breaking frame 和具体越框部位。保留格沟转折、人物眼睛与对白尾尖。",
-      "D　回忆转场。选择黑沟、柔边或关键物件衔接，明确回忆所属人物。返回现在时复现先前场景中的位置或物件。由角色讲述或想起的具体情景按下文云朵规则处理。",
-      "E　整页单格。把真正的揭示或情感落点留给一个大画面，按原有上限每轮最多两页。连续多页时，可用前页最后一格提出问题，下一页右上第一格揭示原文已有的答案。",
-      "遇到跨栏、插格或人物出框，沿格沟试读一遍。若“先读左侧反应还是右下动作”有两种答案，就改用横排。三格问答示意：右上两人同框、甲发问 → 左上乙停顿 → 下方通栏乙回答。仅作顺序示例，人物、台词与道具从本段取材。",
-      "【4　调度和连续性】先确定同场人物位于画面哪侧、面向谁、谁拿着什么。近景保留辨认对象所需的一处线索，如另一人肩部或同一件道具。视线反打须相接。换到互动轴另一侧之前，用正面中性机位、较宽全景或可见的人物移动重新交代站位。",
+      "【3　五大商业日漫非对称版面与跨格出框（拒绝均分呆板格）】整页严格遵循右开本「从右到左、从上到下」阅读路径：先读完上排，再转下一排最右，以清晰格沟区分排组。整页铺满边到边并保持窄沟（edge to edge, narrow gutters），严禁整页机械堆砌等宽等高的四宫格或均分横条，也避免相邻两页重复同一种版面骨架。Base 依实际阅读顺序用英文写整体版面、总格数和各格唯一位置句、景别、主体、事件；角色、对白和拟声词槽位复用所属格的位置句。云朵、对白泡、拟声词、装饰性出框不计格数，承载独立瞬间且有格框的插格计一格。",
+      "按本页剧情张力主动选用并轮换以下五种主版面：",
+      "A　经典三段式景别呼吸（日常对话/约会推进）：采用清晰黑实线框与极窄白沟（crisp solid black borders, narrow white gutters）。常用顶排「右窄空镜/竖格＋左宽双人中景」定场，中排做「大特写→中远景→侧脸近景」的三格景别呼吸切换，底排用通栏宽格交代结果或背影余韵；排数和格数按原文信息量灵活增减，两人动作清楚时可同格完成问答。",
+      "B　满幅出血特写＋悬浮眼神小格（细腻小动作/贴近暧昧）：将最具张力的肢体小动作或贴近瞬间画成满幅出血主格（full-bleed panel），在主格偏左或左右边缘嵌入窄竖条悬浮眼神/微表情反应小格（floating narrow vertical eye/face reaction inset），确保读者视线先落主焦点再入反应插格（不抢先剧透）；底排大出血近景也可在右下角嵌一枚内收动作小格交代贴近瞬间。",
+      "C　纵贯前景大立绘破框压格（人物亮相/情绪主导）：将核心人物锚定在右侧纵贯大半页的前景主立绘，右栏先读，左栏自上而下排布多格不规则小格（俯拍双人、局部道具特写、反打反应等）推进交互。前景立绘直接破框压在左侧黑框与白沟之上。",
+      "D　黑沟/无框羽化转场（回忆/幻想/强烈情绪沉溺）：情绪沉溺、回忆或幻想桥段将白沟切为纯黑底黑沟（black gutters, dark page background），主画面与大脸情绪特写之间取消硬黑框改用柔边羽化交叠（borderless panels with soft feathered blend），配矩形硬边旁白框（rectangular narration box）；场景切回现实时，可在底部用关键道具居中对切两半的对称过渡格（split symmetric transition panel）或复现先前物件衔接，中段可穿插一格局部 Q 版吐槽小格制造反差。由角色讲述或想起的具体情景按下文云朵规则处理。",
+      "E　高潮整页单格（Full-Page Splash）：表白、惊艳定格、强情绪爆发或亲密高潮瞬间取消分格，整页单格大画幅（full page comic）配极致光影、集中线或星芒柔光，按原文声源与情绪配手绘拟声词和气泡（单轮最多两页）。连续多页时，可用前页末格抛悬念，下一页右上首格揭示原文已有的答案。",
+      "- 精细跨格出框规则（Outside Border / Breaking Frame）：多格页在版面 C 纵贯压格、女主惊艳回眸/贴近镜头、大幅抬手/递物或强张力主格时主动运用出框（远景定场格与拥挤小格不出框）。须在 Base 对应画格句与该角色 characters[].tag 中同时写 outside border, breaking frame 并指明具体越框部位与方向（如 her head and flowing hair extend cleanly past the top black border / her upper body and shoulder overlap the black panel borders cleanly, drawn on top of the frame lines）。出框部位必须完整覆盖在黑框与窄沟之上、绝不被黑线截断，且绝不遮挡格沟转折、相邻格人物五官或对白尾尖。",
+      "遇到跨栏、插格或破框，沿格沟试读一遍；若“先读左侧反应还是右下动作”有歧义，就改用清晰横排。三格问答示意：右上两人同框、甲发问 → 左上乙停顿 → 下方通栏乙回答（仅作顺序示例，内容须从本段取材）。",
+      "【4　调度和连续性】先确定同场人物位于画面哪侧、面向谁、谁拿着什么。近景保留辨认对象所需的一处线索，如另一人肩部、发丝或同一件道具，避免双人互动中切出孤立单人中景。视线反打须相接。换到互动轴另一侧之前，用正面中性机位、较宽全景或可见的人物移动重新交代站位。",
       "区分人物自己的左手与画面左侧。涉及交接，只写这一瞬间谁伸手、谁握住物件、支点在哪里，下一格从上一格结果开始。肩、肘、腕的方向应能连成相容的姿态。裁切掉的肢体或衣物省略。同一原地场景保留一处稳定背景参照，细节集中在表情、接触点或关键物件上。",
-      "【5　对白与文字】先从原文确定每句由谁说、对谁说，再安排气泡。每个角色只在所属格的角色槽位末尾写自己的 Text:，每泡对应一句，单泡最多 12 字。优先保留原句的意图和语气。听者特写仍可呈现对方的画外对白，尾巴朝发声的画外方向。",
-      "同排气泡先右后左，换排从右重新开始。全彩用发言者主发色，英文气泡 tag 与英文位置句使用同一颜色名，字色用对比清楚的黑或白。相同发色靠位置和尾尖区分，发色不明用中性色。黑白页使用灰阶。对白尾尖指嘴，心声小圆泡指头，旁白用无尾矩形框。若尾巴交叉，先移动气泡或拆格，保留对话次序。",
-      "日常对白用 round speech bubble，低声用 dashed-outline speech bubble，发抖用 trembling speech bubble，惊呼用 jagged speech bubble。角落的无框小字仅在原文确有补充语气时使用，写入所属 Text:。给脸、手和气泡预留互不遮挡的位置。",
-      "【6　拟声词】可辨认声源才配中文拟声词。每组单建 sfx_N，独立于人物及 Base 人数。tag 写所属格位置、sound effects, chinese text、手绘质感，末尾写 \\nText: 和 1～3 字，如“沙沙”“咔嗒”。轻声用细线白描边，撞击可用粗笔锋；无声格保留安静。",
-      "sfx_N.tag 内不写 bubble。negative 填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face。关闭 AI 默认角色位置时，center 贴近声源，有对白时避开嘴部和对白泡，沿用至少 0.30 的间距。拥挤时省去次要拟声词。",
-      "【7　人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应。不要用一串互相冲突的情绪词。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。依下列画外反应规则选择局部近景或气泡角落的小头像。",
+      "【5　五类日漫气泡与文字演出】先从原文确定每句由谁说、对谁说，再安排气泡。每个角色只在所属格的角色槽位末尾写自己的 Text:，每泡对应一句，单泡最多 12 字，角色槽位声明的气泡数须与 Text: 句数严格 1:1 相等（严禁多声明空气泡）。优先保留原句意图和语气；听者特写仍可呈现对方的画外对白，尾巴朝发声的画外方向。",
+      "同排气泡先右后左，换排从右重新开始。全彩用发言者主发色，英文气泡 tag 与英文位置句使用同一颜色名，字色用对比清楚的黑或白；相同发色靠位置和尾尖区分，发色不明用中性色；黑白页使用灰阶。对白尾尖指嘴，心声小圆泡指头，旁白用无尾矩形框（rectangular narration box）。若尾巴交叉，先移动气泡或拆格，保留对话次序。",
+      "按情绪精准匹配五类气泡与文字载体：",
+      "- 常规对白：round speech bubble；",
+      "- 低声私语/悄悄话：dotted speech bubble / dashed-outline speech bubble（虚线轮廓气泡）；",
+      "- 害羞/发抖/气息不稳/亲密低语：wavy speech bubble / trembling speech bubble（可带 … 或 ❤️），或紧贴人物脸侧的迷你手绘细线菱形气息泡（tiny narrow diamond-shaped hand-drawn breath bubble with thin irregular outline，放 1～3 字中文气息词并实写入该角色 \nText:）；",
+      "- 惊呼/羞恼/强冲击：jagged speech bubble；内心独白/转场陈述：thought bubble 或 rectangular narration box；",
+      "- 轻声补刀/内心吐槽：画格角落无框手写小字（small borderless hand-lettered aside text，仅原文有补充语气时使用，实写入对应 Text:）。给脸、手和气泡预留互不遮挡的位置。",
+      "【6　高频中文手绘拟声词（独立 sfx_N 槽位与防进气泡铁律）】只要画面存在可见动作、肢体接触、心跳颤动、衣料摩擦、脚步、端杯/放物或亲密声响，每页优先主动安排 1～3 组紧贴声源的中文手绘拟声/拟态词（仅在刻意留白静默的停顿格保持无声）。每组拟声词严禁放进 Base 行，必须在 characters[] 中单独建槽（name 填 sfx_1、sfx_2、sfx_3…，不计入 Base 人数）：",
+      "- tag 写法：所属画格位置句 + sound effects, chinese text + 手绘笔触质感词 + \nText: 1～3 字常见简笔中文拟声/拟态词。严禁写假名/英文/生僻字，也不要写“挪了挪”“揉捏”这类书面动词（防止被模型塞进对话泡），改用纯拟声/拟态词（如 扑通、咚咚、一颤、蹭、蹭蹭、沙沙、哒哒、咔嗒、啾、吸溜、咕嘟、唔…、哈啊❤️、咚！、啪！、咯噔、刷——）。sfx_N.tag 内严禁出现 speech bubble 或任何含 bubble 字样的词。",
+      "- 两类笔触质感：轻柔/心跳/扭捏/贴近/颤动/亲密声效用 hand-drawn Chinese manga sound effects with clean white outline, floating directly on the background, slightly tilted（可按氛围配 tiny hand-drawn hearts / tiny tremor lines）；冲击/碰撞/爆发用 expressive black brush-stroke Chinese manga sound effects with dry-brush streaks, sharp tapered ends, and white outline。",
+      "- 防进气泡与声源定位铁律：① negative 必填 speech bubble, thought bubble, dialogue box, person, 1girl, 1boy, face；② 关闭 AI 默认角色位置时，center 必须紧贴发出声音或动作的具体部位旁边（如手指触碰处、衣角、杯口、肩旁），严禁甩到无关远处；③ 优先把 sfx_N 放在无对话气泡的纯动作格；若同格已有对话气泡，sfx_N 的 center 须放在该格气泡的对角相反侧，与嘴部及对白泡保持至少 0.30 间距；构图过挤时可省去次要拟声词。",
+      "【7　微表情、漫符、人物反应与云朵】眉眼、嘴角、视线各围绕同一种当下反应，避免冲突情绪词堆砌；善用具体微表情与漫符增强日漫演出——偷瞄/躲闪（sidelong glance, looking away, blush）、水光眸/睫毛轻颤（teary eyes, half-closed eyes, long eyelashes）、鼓腮/耳根红（pout, puffed cheeks, ear blush）、心动氛围（heavy blush, sparkle, floating hearts, soft bokeh）、慌乱吐槽（sweatdrop, flying sweatdrops, motion lines, wavy mouth, gloom）。画格可以只留反应者的脸，不必强行把两张脸都塞进特写。依下列画外反应规则选择局部近景或气泡角落的小头像。",
       OFFSCREEN_REACTION_RULE,
       BUBBLE_SCENE_TRIGGER,
       BUBBLE_SCENE_DETAILS,
@@ -117,7 +125,7 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
       "- NSFW / 亲密场景特写镜头与切入格（Cut-In）规则：",
       "  ① 每格单一核心视觉焦点：优先聚焦当前剧情最具张力的可见部位与接触点——胸部与锁骨曲线（chest / cleavage focus）> 臀胯与大腿曲线（hip / ass / thigh focus）> 腰腹与衣物半褪层次（midriff / clothes lift focus）> 手指按压/牵引/贴合的核心接触点 > 迷离/含泪微表情特写（teary eyes, flushed face, trembling），每格只锁 1 个主焦点不贪多。",
       "  ② 大胆收紧景别与前景连贯：特写格采用 close-up / extreme close-up 配合浅景深突出肌肤光影与接触受力；未入镜部位的服饰一律不写（防止画面被迫拉远把已脱/画外衣物画回）；同时在画面边缘保留另一方的手、发丝或衣袖作为互动锚点，维持双人亲密张力；亲密高潮瞬间直接切入整页单格（full page comic）呈现极致情绪与光影定格。",
-      "【9　交稿检查】按右上起读的顺序检查三遍：先读格，只看画面能否理解变化；再看手与视线，前后站位、持物和衣着是否接得上；最后只读气泡，逐句核对发言者、颜色、位置、尾尖与 Text:。删去画外细节和会诱发误画的词（如 wearing contact lenses）。全页不追加画师、媒介或渲染风格 tag，局部漫画演出只写进所属画格。",
+      "【9　交稿检查】按右上起读的顺序检查三遍：先读格，核对版面是否非对称饱满且无阅读歧义，只看画面能否理解变化；再看手、视线与拟声词，前后站位、持物、衣着是否接得上，有声源处是否补齐独立 sfx_N 且避开气泡；最后只读气泡，逐句核对发言者、发色配色、位置、尾尖与 Text:。删去画外细节、否定词（如 no glasses / no shoes）和会诱发误画的词（如 wearing contact lenses）。全页不追加会篡改整体画风的画师、媒介或渲染词，局部漫画演出（如 Q 版/豆豆眼吐槽小格）只写进所属画格。",
     ].join("\n")
   }
 ];
@@ -147,12 +155,13 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
 }
 
 
-// Recognize only the stock rule saved by the withdrawn 348021e release.
+// Recognize unmodified stock rules saved by superseded releases (348021e & 43db983b).
 function isWithdrawnRomcomRule(rule) {
-  if (rule.length !== 6212) return false;
+  if (rule.length !== 6212 && rule.length !== 5691) return false;
   let hash = 2166136261;
   for (let i = 0; i < rule.length; i++) hash = Math.imul(hash ^ rule.charCodeAt(i), 16777619);
-  return (hash >>> 0) === 832834383;
+  const h = hash >>> 0;
+  return (rule.length === 6212 && h === 832834383) || (rule.length === 5691 && h === 147904248);
 }
 
 export function applyCustomPanelStylesPatch(code) {
@@ -176,7 +185,7 @@ export function applyCustomPanelStylesPatch(code) {
         `const _id=typeof _x.id=="string"?_x.id.trim():"",_lb=typeof _x.label=="string"?_x.label.trim():"",_rl=typeof _x.rule=="string"?_x.rule.trim():"",_ds=typeof _x.description=="string"?_x.description.trim():"";` +
         `if(!_id||!_lb||(!_rl&&_id!=="universal")||_seen.has(_id))continue;_seen.add(_id);` +
         `if(_id==="custom_romcom_daily"&&isWithdrawnRomcomRule(_rl)){const stock=__bbiDefaultCustomPanelStyles[0];` +
-        `const desc=(_ds&&_ds!=="按事件选择五种右开本版面，保持动作连续，按发言人配色，按声源定位拟声词，具体回忆与想象用 Q 版云朵。")?_ds:stock.description;` +
+        `const desc=(_ds&&_ds!=="按事件选择五种右开本版面，保持动作连续，按发言人配色，按声源定位拟声词，具体回忆与想象用 Q 版云朵。"&&_ds!=="日式右开本排版、动作与镜头连续、发言人气泡配色、云朵气泡与独立拟声词。")?_ds:stock.description;` +
         `_o.push({...stock,label:_lb,description:desc});continue}` +
         `if(_id==="custom_romcom_daily"&&(_rl.startsWith("日式日常恋爱动态分镜:")||_rl.startsWith("日式男性向恋爱漫画（专业重构·")||_rl.startsWith("日式男性向恋爱漫画（大师分镜重构版）")||_rl.startsWith("日式男性向恋爱漫画（大师分镜终版·"))){_o.push({...__bbiDefaultCustomPanelStyles[0]});continue}_o.push({id:_id,label:_lb,description:_ds||"自定义分镜风格",rule:_id==="custom_romcom_daily"?_rl.replace(${JSON.stringify(LEGACY_BUBBLE_PARAGRAPH)},${JSON.stringify(BUBBLE_SCENE_TRIGGER + "\n" + BUBBLE_SCENE_DETAILS)}).replace("孤立头像仅在轻松吐槽时偶用小型 Q 版，严肃桥段用人物所在场景的局部近景。",${JSON.stringify("依下列画外反应规则选择局部近景或气泡角落的小头像。" + "\n" + OFFSCREEN_REACTION_RULE)}):_rl})}` +
         `return _o}` +
