@@ -90,15 +90,13 @@ const DEFAULT_CUSTOM_PANEL_STYLES = [
       "【1　取舍原文】先确定这页结束时，读者比开头多知道了什么。只取原文支持的事件、说话人和反应。每格画一个可定格的瞬间。先保住事件因果、人物归属和阅读顺序，再选择版面效果。按插件原有格式直接输出，规划过程不写进图或台词。",
       "【2　分配镜头】先找本页最值得读者停留的一格。决定关系变化的动作、第一次看清的神情或关键答复可以占大格。铺垫、动作细节和短促反应使用小格，信息足够就收页。一次递物通常只需读清“谁递给谁”和“对方怎样回应”，不必拆成逐帧动作。",
       "恋爱戏用可见的表演呈现潜台词。原文写迟疑，可在答话前留一格手停在半空或视线移开的无言反应。相同机位可以重复，前提是第二格有读者能辨认的变化。删除后不影响理解或情绪停顿的格直接合并。不要为了增加格数虚构下一步动作。",
-      "【3　五大商业日漫非对称版面与跨格出框（拒绝均分呆板格）】整页严格遵循右开本「从右到左、从上到下」阅读路径：先读完上排，再转下一排最右，以清晰格沟区分排组。整页铺满边到边并保持窄沟（edge to edge, narrow gutters），严禁整页机械堆砌等宽等高的四宫格或均分横条，也避免相邻两页重复同一种版面骨架。Base 依实际阅读顺序用英文写整体版面、总格数和各格唯一位置句、景别、主体、事件；角色、对白和拟声词槽位复用所属格的位置句。云朵、对白泡、拟声词、装饰性出框不计格数，承载独立瞬间且有格框的插格计一格。",
-      "按本页剧情张力主动选用并轮换以下五种主版面：",
-      "A　经典三段式景别呼吸（日常对话/约会推进）：采用清晰黑实线框与极窄白沟（crisp solid black borders, narrow white gutters）。常用顶排「右窄空镜/竖格＋左宽双人中景」定场，中排做「大特写→中远景→侧脸近景」的三格景别呼吸切换，底排用通栏宽格交代结果或背影余韵；排数和格数按原文信息量灵活增减，两人动作清楚时可同格完成问答。",
-      "B　满幅出血特写＋悬浮眼神小格（细腻小动作/贴近暧昧）：将最具张力的肢体小动作或贴近瞬间画成满幅出血主格（full-bleed panel），在主格偏左或左右边缘嵌入窄竖条悬浮眼神/微表情反应小格（floating narrow vertical eye/face reaction inset），确保读者视线先落主焦点再入反应插格（不抢先剧透）；底排大出血近景也可在右下角嵌一枚内收动作小格交代贴近瞬间。",
-      "C　纵贯前景大立绘破框压格（人物亮相/情绪主导）：将核心人物锚定在右侧纵贯大半页的前景主立绘，右栏先读，左栏自上而下排布多格不规则小格（俯拍双人、局部道具特写、反打反应等）推进交互。前景立绘直接破框压在左侧黑框与白沟之上。",
-      "D　黑沟/无框羽化转场（回忆/幻想/强烈情绪沉溺）：情绪沉溺、回忆或幻想桥段将白沟切为纯黑底黑沟（black gutters, dark page background），主画面与大脸情绪特写之间取消硬黑框改用柔边羽化交叠（borderless panels with soft feathered blend），配矩形硬边旁白框（rectangular narration box）；场景切回现实时，可在底部用关键道具居中对切两半的对称过渡格（split symmetric transition panel）或复现先前物件衔接，中段可穿插一格局部 Q 版吐槽小格制造反差。由角色讲述或想起的具体情景按下文云朵规则处理。",
-      "E　高潮整页单格（Full-Page Splash）：表白、惊艳定格、强情绪爆发或亲密高潮瞬间取消分格，整页单格大画幅（full page comic）配极致光影、集中线或星芒柔光，按原文声源与情绪配手绘拟声词和气泡（单轮最多两页）。连续多页时，可用前页末格抛悬念，下一页右上首格揭示原文已有的答案。",
-      "- 精细跨格出框规则（Outside Border / Breaking Frame）：多格页在版面 C 纵贯压格、女主惊艳回眸/贴近镜头、大幅抬手/递物或强张力主格时主动运用出框（远景定场格与拥挤小格不出框）。须在 Base 对应画格句与该角色 characters[].tag 中同时写 outside border, breaking frame 并指明具体越框部位与方向（如 her head and flowing hair extend cleanly past the top black border / her upper body and shoulder overlap the black panel borders cleanly, drawn on top of the frame lines）。出框部位必须完整覆盖在黑框与窄沟之上、绝不被黑线截断，且绝不遮挡格沟转折、相邻格人物五官或对白尾尖。",
-      "遇到跨栏、插格或破框，沿格沟试读一遍；若“先读左侧反应还是右下动作”有歧义，就改用清晰横排。三格问答示意：右上两人同框、甲发问 → 左上乙停顿 → 下方通栏乙回答（仅作顺序示例，内容须从本段取材）。",
+      "【3　按事件设计分格】先定本页要让读者注意的变化，再决定主格在哪里、还需要几格。排内从右到左，排与排从上到下。Base 用英文依次写总格数和每格唯一的位置句、景别、事件；角色、对白和拟声词槽位复用该格的位置句。云朵、对白和跨框人物不另计格数；有独立时刻的插格计一格。格沟、出血和画面边距服从已选留白设置。",
+      "A　空间与停顿。初到一处场所时，可用上排右窄格交代环境，左宽格让两人同框。中排若要拉长一瞬，可先切一方近景，再用小格交代两人之间的距离，最后切另一方侧脸。若情绪落在共同面对的对象，末排通栏可从两人背后收束。只需一个反应时删去中间切镜。",
+      "B　动作与反应。双手、视线或道具发生细小变化时，让动作局部占宽格，在所属主格边缘嵌窄竖格补一人的目光；读者先看到动作再读反应。下一条横格拉回双人关系。若随后才有关键接触，可让下部近景占大格，并用一枚独立小格交代进入该动作的瞬间。不要用不同大小的格重复同一幅脸。",
+      "C　纵向主格与侧栏。人物回身、亮相或持续注视时，纵向主格承载一个时刻；对侧短横格依次交代整体站位、手中物件、对方的反应。右栏通高时先读右侧人物，再读左侧自上而下的小格；上排若独立横贯整页，则先读完上排。只在轮廓确需越框时，在 Base 所属格和人物 tag 写 outside border, breaking frame，并写明越过哪条边。保留格沟入口、相邻格五官和泡尾。",
+      "D　主观画面与转场。需要延长心理瞬间时，可让较大的主观画面与局部表情柔边相接，以清晰硬框的小反应格重新落回叙事。若前后已有同一件道具，可在相邻画格中对齐其轮廓或保持持握方向，以背景、明暗或旁白提示时空变化。只有原文有可画的回忆或想象时才按下文云朵规则处理。",
+      "E　整页单格。若一次揭示、一个答复或一个动作本身足以收页，可用 full page comic 聚焦这个瞬间；需要看清因果时保留前后格。整页单格每轮最多两页。",
+      "同一页先安排动作、气泡和阅读出口，再决定是否叠格或破框。独立插格须能说清先读所属主格的哪个动作。两条读路都说得通时，把插格移至阅读出口或改独立短横格。以上是可选镜头关系，参考页的人物、场所、道具、黑白配色都不作为正文事实。",
       "【4　调度和连续性】先确定同场人物位于画面哪侧、面向谁、谁拿着什么。近景保留辨认对象所需的一处线索，如另一人肩部、发丝或同一件道具，避免双人互动中切出孤立单人中景。视线反打须相接。换到互动轴另一侧之前，用正面中性机位、较宽全景或可见的人物移动重新交代站位。",
       "区分人物自己的左手与画面左侧。涉及交接，只写这一瞬间谁伸手、谁握住物件、支点在哪里，下一格从上一格结果开始。肩、肘、腕的方向应能连成相容的姿态。裁切掉的肢体或衣物省略。同一原地场景保留一处稳定背景参照，细节集中在表情、接触点或关键物件上。",
       "【5　五类日漫气泡与文字演出】先从原文确定每句由谁说、对谁说，再安排气泡。每个角色只在所属格的角色槽位末尾写自己的 Text:，每泡对应一句，单泡最多 12 字，角色槽位声明的气泡数须与 Text: 句数严格 1:1 相等（严禁多声明空气泡）。优先保留原句意图和语气；听者特写仍可呈现对方的画外对白，尾巴朝发声的画外方向。",
@@ -157,11 +155,11 @@ function replaceOnce(code, regex, replacer, label, diagKeyword = "") {
 
 // Recognize unmodified stock rules saved by superseded releases (348021e & 43db983b).
 function isWithdrawnRomcomRule(rule) {
-  if (rule.length !== 6212 && rule.length !== 5691) return false;
+  if (rule.length !== 6212 && rule.length !== 5691 && rule.length !== 8423) return false;
   let hash = 2166136261;
   for (let i = 0; i < rule.length; i++) hash = Math.imul(hash ^ rule.charCodeAt(i), 16777619);
   const h = hash >>> 0;
-  return (rule.length === 6212 && h === 832834383) || (rule.length === 5691 && h === 147904248);
+  return (rule.length === 6212 && h === 832834383) || (rule.length === 5691 && h === 147904248) || (rule.length === 8423 && h === 1674908540);
 }
 
 export function applyCustomPanelStylesPatch(code) {
@@ -366,467 +364,42 @@ export function applyDetailsStateCapturePatch(code) {
 }
 
 
-// Stored edits refer to assembled rule text. Apply individual edits only when their
-// source is still unambiguous (counts and examples may vary between real requests).
-function ruleEdits(base, draft) {
-  const edits = [];
-  function compare(oldLines, newLines, left, right, offsetInSource) {
-    let first = 0;
-    while (first < oldLines.length && first < newLines.length && oldLines[first] === newLines[first]) first++;
-    if (first) {
-      offsetInSource += first;
-      left = oldLines[first - 1];
-      oldLines = oldLines.slice(first);
-      newLines = newLines.slice(first);
-    }
-    let end = 0;
-    while (end < oldLines.length && end < newLines.length &&
-      oldLines[oldLines.length - 1 - end] === newLines[newLines.length - 1 - end]) end++;
-    if (end) {
-      right = oldLines[oldLines.length - end];
-      oldLines = oldLines.slice(0, -end);
-      newLines = newLines.slice(0, -end);
-    }
-    if (!oldLines.length && !newLines.length) return;
-    // Split around an unchanged unique line near the middle to keep unrelated edits independent.
-    const positions = new Map();
-    newLines.forEach((line, i) => positions.set(line, positions.has(line) ? -1 : i));
-    const counts = new Map();
-    for (const line of oldLines) counts.set(line,(counts.get(line) || 0) + 1);
-    const center = Math.floor(oldLines.length / 2);
-    for (let offset = 0; offset < oldLines.length; offset++) {
-      const i = (center + offset) % oldLines.length, line = oldLines[i], j = positions.get(line);
-      if (line && counts.get(line) === 1 && j >= 0) {
-        compare(oldLines.slice(0, i), newLines.slice(0, j), left, line, offsetInSource);
-        compare(oldLines.slice(i + 1), newLines.slice(j + 1), line, right, offsetInSource + i + 1);
-        return;
-      }
-    }
-    edits.push({ at: offsetInSource, from: oldLines, to: newLines, left, right });
-  }
-  compare(base ? base.split("\n") : [], draft ? draft.split("\n") : [], null, null, 0);
-  return edits;
-}
+function applyComicPageSpecPatch(code) {
+  const spec = code.match(/\bconst ([\w$]+)=`【NovelAI V5 漫画页规范 V2/)?.[1];
+  const ref = code.match(/__name:"NaiPanel",setup\([^)]*\)\{const [\w$]+=[\w$]+\(\(\)=>[\w$]+\.defaultBackend==="nai"\),[\w$]+=([\w$]+)\(!1\)/)?.[1];
+  const textarea = code.match(/([\w$]+)\(([\w$]+),\{modelValue:[\w$]+\.value,"onUpdate:modelValue":[^}]+?"aria-label":"当前方案的漫画附加规则"/);
+  if (!spec || !ref || !textarea) throw Error("Cannot locate built-in comic page spec or native settings controls");
 
-function resolveRule(text, record) {
-  const edits = record?.edits;
-  const lines = text ? text.split("\n") : [], changes = [];
-  let skipped = 0;
-  for (const edit of Array.isArray(edits) ? edits : []) {
-    if (!Array.isArray(edit?.from) || !Array.isArray(edit.to) || !edit.to.every(v => typeof v === "string")) continue;
-    const { from, to, left, right } = edit;
-    if (record.source === text) {
-      changes.push({ at: edit.at, length: from.length, to });
-      continue;
-    }
-    const matches = [];
-    for (let i = 0; i + from.length <= lines.length; i++) {
-      if (from.every((line, j) => lines[i + j] === line)) matches.push(i);
-    }
-    const candidates = from.length && matches.length === 1 ? matches : matches.filter(i =>
-      (left === null ? i === 0 : lines[i - 1] === left) &&
-      (right === null ? i + from.length === lines.length : lines[i + from.length] === right));
-    if (candidates.length === 1) changes.push({ at: candidates[0], length: from.length, to });
-    else skipped++;
-  }
-  for (const change of changes.sort((a, b) => b.at - a.at)) lines.splice(change.at, change.length, ...change.to);
-  return { value: lines.join("\n"), skipped };
-}
-
-function reviewPieces(before, after) {
-  const pieces = [];
-  const words = str => str.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]|[\p{L}\p{N}_]+|[^\s]|\s+/gu) || [];
-  const a = words(before), b = words(after);
-  function append(oldText, newText) {
-    if (!oldText && !newText) return;
-    const prev = pieces.at(-1);
-    if (prev && prev.before === prev.after && oldText === newText) {
-      prev.before += oldText; prev.after += newText;
-    } else pieces.push({before:oldText, after:newText, useNew:true});
-  }
-  function refine(left, right) {
-    if (!left.length || !right.length || left.length * right.length > 250000) {
-      append(left.join(""),right.join("")); return;
-    }
-    const width = right.length + 1, table = new Uint32Array((left.length + 1) * width);
-    for (let i=left.length-1;i>=0;i--) for (let j=right.length-1;j>=0;j--) {
-      const at=i*width+j;
-      table[at]=left[i]===right[j]?1+table[at+width+1]:Math.max(table[at+width],table[at+1]);
-    }
-    let i=0,j=0,removed="",inserted="";
-    while (i<left.length || j<right.length) {
-      if (i<left.length && j<right.length && left[i]===right[j]) {
-        append(removed,inserted); removed=""; inserted="";
-        append(left[i++],right[j++]);
-      } else if (i<left.length && (j===right.length || table[(i+1)*width+j]>=table[i*width+j+1])) removed+=left[i++];
-      else inserted+=right[j++];
-    }
-    append(removed,inserted);
-  }
-  // Encode tokens so literal newlines cannot become separators in the line diff.
-  const encoded = tokens => tokens.map(v=>JSON.stringify(v)).join("\n");
-  let pos=0;
-  for (const edit of ruleEdits(encoded(a),encoded(b))) {
-    const shared=a.slice(pos,edit.at).join("");
-    append(shared,shared);
-    refine(a.slice(edit.at,edit.at+edit.from.length),edit.to.map(v=>JSON.parse(v)));
-    pos=edit.at+edit.from.length;
-  }
-  const tail=a.slice(pos).join("");
-  append(tail,tail);
-  return pieces;
-}
-
-function ruleDialogHost(entry) {
-  const root = entry.getRootNode();
-  // The theme root survives closing settings and keeps background results in sync with theme changes.
-  const host = entry.closest(".bbi-root") || (root instanceof ShadowRoot ? root : document.body);
-  if (!host.querySelector("style[data-bbi-rule-dialogs]")) {
-    const style = document.createElement("style");
-    style.dataset.bbiRuleDialogs = "";
-    style.textContent = `
-      dialog.bbi-rule-modal {position:fixed;inset:0;margin:auto;box-sizing:border-box;width:min(var(--bbi-rule-width,520px),calc(100% - 32px));max-width:none;max-height:90vh;max-height:90dvh;padding:0;gap:0;overflow:hidden;color:var(--bbi-ink);font:inherit}
-      dialog.bbi-rule-modal::backdrop {background:var(--bbi-overlay);backdrop-filter:blur(3px)}
-      dialog.bbi-rule-modal:not([open]) {display:none}
-      dialog[data-bbi-rules] {--bbi-rule-width:var(--bbi-win-max-w)}
-      dialog[data-bbi-rule-review] {--bbi-rule-width:1060px}
-      .bbi-rule-modal > .bbi-modal-head {position:static;margin:0;padding:14px 18px;border-bottom:1px solid var(--bbi-line)}
-      .bbi-rule-modal > .bbi-modal-foot {flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--bbi-line)}
-      .bbi-rule-modal > header,.bbi-rule-modal > footer {flex:none}
-      .bbi-rule-content,.bbi-rule-fields {display:grid;align-content:start;gap:14px;min-width:0}
-      .bbi-rule-content {padding:16px 18px;min-height:0;overflow:auto;overscroll-behavior:contain}
-      .bbi-rule-content .bbi-field-hint {margin:0;color:var(--bbi-ink-soft)}
-      .bbi-rule-modal button[hidden],.bbi-rule-modal [role=status]:empty {display:none}
-      .bbi-rule-fields .bbi-modal-field,.bbi-rule-pane {padding:12px;background:var(--bbi-surface);border:1px solid var(--bbi-line);border-radius:var(--bbi-radius)}
-      .bbi-rule-content textarea {resize:vertical;min-height:4em;line-height:1.55;width:100%;box-sizing:border-box}
-      .bbi-rule-content .bbi-modal-field {gap:5px;min-width:0}
-      .bbi-rule-modal .compare {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-      .bbi-rule-pane {min-width:0;overflow-wrap:anywhere}
-      .bbi-rule-pane h4,.bbi-rule-pane h5 {margin:0}
-      .bbi-rule-pane pre {white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;user-select:text;margin:4px 0 12px}
-      .bbi-rule-pane .edit {display:inline;text-align:start;padding:0 2px;border:0;border-radius:3px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;color:var(--bbi-ink);background:color-mix(in srgb,#e5484d 38%,var(--bbi-surface))}
-      .bbi-rule-pane .addition {background:color-mix(in srgb,#388bff 40%,var(--bbi-surface))}
-      .bbi-rule-modal .popup {position:fixed;z-index:3;display:flex;gap:4px;padding:6px;border:1px solid var(--bbi-line-strong);border-radius:var(--bbi-radius);box-shadow:var(--bbi-shadow);background:var(--bbi-bg)}
-      .bbi-rule-modal :focus-visible {outline:2px solid var(--bbi-accent);outline-offset:2px}
-      @media(max-width:640px){
-        dialog.bbi-rule-modal {width:calc(100% - 16px);max-height:94dvh}
-        .bbi-rule-modal .compare {grid-template-columns:minmax(0,1fr)}
-        .bbi-rule-modal .bbi-rule-pane {max-height:34dvh;overflow:auto}
-        .bbi-rule-modal > .bbi-modal-foot {gap:6px;padding:10px}
-        .bbi-rule-content {padding:12px}
-      }
-    `;
-    host.append(style);
-  }
-  return host;
-}
-
-function ruleDialog(parent, title) {
-  const dialog = document.createElement("dialog");
-  dialog.className = "bbi-modal bbi-rule-modal";
-  dialog.setAttribute("aria-label", title);
-  const header = document.createElement("header");
-  header.className = "bbi-modal-head";
-  const heading = document.createElement("span");
-  heading.className = "bbi-modal-title";
-  heading.textContent = title;
-  header.append(heading);
-  const body = document.createElement("div");
-  body.className = "bbi-rule-content";
-  const footer = document.createElement("footer");
-  footer.className = "bbi-modal-foot";
-  dialog.append(header, body, footer);
-  parent.append(dialog);
-  return {dialog, body, footer};
-}
-
-function reviewRuleResult(before, after, labels, apply, discard, host) {
-  const {dialog, body, footer} = ruleDialog(host, "副 API 修改完成");
-  dialog.dataset.bbiRuleReview="";
-  function el(tag,parent,text=""){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n;}
-  function btn(parent,label,fn){const n=el("button",parent,label);n.type="button";n.className="bbi-btn";n.onclick=fn;return n;}
-  el("p",body,"红色为替换或删除，蓝色为新增。点选高亮可保留原文或采用修改。").className="bbi-field-hint";
-  const grid=el("div",body);grid.className="compare";
-  const left=el("article",grid),right=el("article",grid);
-  left.className=right.className="bbi-rule-pane";
-  el("h4",left,"修改前").className=el("h4",right,"修改后").className="bbi-field-label";
-  let popup;
-  function hide(){popup?.remove();popup=null;}
-  const sections={};
-  let changeCount=0;
-  for(const [key,source] of Object.entries(before)){
-    el("h5",left,labels[key]).className="bbi-modal-label";el("pre",left,source);
-    el("h5",right,labels[key]).className="bbi-modal-label";const preview=el("pre",right);
-    sections[key]=reviewPieces(source,after[key]);
-    for(const part of sections[key]){
-      if(part.before===part.after){preview.append(document.createTextNode(part.after));continue;}
-      changeCount++;
-      const mark=btn(preview,"",event=>{
-        event.stopPropagation();hide();popup=el("div",dialog);popup.className="popup";
-        popup.setAttribute("role","group");popup.setAttribute("aria-label","选择这处修改");
-        for(const [useNew,label] of [[false,"保留原版"],[true,"使用修改版"]]){
-          const choice=btn(popup,label,()=>{part.useNew=useNew;paint();hide();mark.focus({preventScroll:true});});
-          choice.classList.add("bbi-btn-sm");
-          if(part.useNew===useNew)choice.classList.add("bbi-btn-primary");
-          choice.setAttribute("aria-pressed",String(part.useNew===useNew));
-        }
-        const box=mark.getBoundingClientRect(),size=popup.getBoundingClientRect();
-        popup.style.left=Math.max(4,Math.min(box.left,innerWidth-size.width-4))+"px";
-        popup.style.top=(box.bottom+size.height+4<=innerHeight?box.bottom+3:Math.max(4,box.top-size.height-3))+"px";
-        popup.firstElementChild.focus({preventScroll:true});
-      });
-      mark.className=part.before?"edit":"edit addition";
-      function paint(){
-        mark.textContent=part.useNew?(part.after||part.before):(part.before||"〔略去新增〕");
-        mark.style.textDecoration=part.useNew && !part.after?"line-through":"none";
-        mark.title=(part.useNew?"使用修改版":"保留原版")+" · "+(part.before?(part.after?"替换":"删除"):"新增");
-        mark.setAttribute("aria-label",mark.title+"："+mark.textContent);
-      }
-      paint();
-    }
-  }
-  const status=el("p",body);status.className="bbi-field-hint";status.setAttribute("role","status");
-  if(!changeCount)status.textContent="副 API 返回的文本与原文一致。";
-  dialog.addEventListener("click",e=>{if(popup && !popup.contains(e.target))hide();});
-  dialog.addEventListener("scroll",hide,true);
-  dialog.addEventListener("keydown",e=>{if(e.key==="Escape" && popup){e.preventDefault();e.stopPropagation();hide();}});
-  function finish(){dialog.close();dialog.remove();}
-  function cancel(){finish();discard();}
-  btn(footer,"取消",cancel);
-  btn(footer,"确定",()=>{
-    const result=Object.fromEntries(Object.entries(sections).map(([key,parts])=>[key,parts.map(p=>p.useNew?p.after:p.before).join("")]));
-    try{apply(result);finish();}catch(err){status.textContent=err.message;}
-  }).classList.add("bbi-btn-primary");
-  dialog.addEventListener("cancel",e=>{e.preventDefault();cancel();});
-  dialog.showModal();
-}
-
-async function openRuleEditor(settings, build, complete, entry) {
-  if (openRuleEditor.resume) {openRuleEditor.resume(entry); return;}
-  const host = ruleDialogHost(entry);
-  const {dialog, body, footer: rows} = ruleDialog(host, "完整生图规则");
-  dialog.dataset.bbiRules = "";
-  function add(tag, parent, text = "") {
-    const el = document.createElement(tag);
-    el.textContent = text;
-    parent.append(el);
-    return el;
-  }
-  function button(parent, text, click) {
-    const el = add("button", parent, text);
-    el.type = "button"; el.className = "bbi-btn"; el.onclick = click;
-    return el;
-  }
-  function labeled(parent, label) {
-    const wrap = add("label", parent);
-    wrap.className = "bbi-modal-field";
-    add("span", wrap, label).className = "bbi-modal-label";
-    return wrap;
-  }
-  function select(parent, label, items) {
-    const wrap = labeled(parent, label);
-    const el = add("select", wrap);
-    el.className = "bbi-input bbi-select";
-    for (const [value, title] of items) add("option", el, title).value = value;
-    return el;
-  }
-  const labels = {top:"置顶系统规则", general:"基础系统提示词", spec:"后端规范、漫画分镜与气泡", contract:"输出协议与示例", thinking:"生成检查规则", archive:"穿搭存档规则"};
-  add("p", body, "按当前渠道和预设展开。正文、世界书和角色资料在生成时另行填入。").className = "bbi-field-hint";
-  const mode = select(body, "生成方式", [["select-scenes","常规选图"],["fixed-markers","固定标记"]]);
-  mode.value = settings.autoTag.streamGen ? "fixed-markers" : "select-scenes";
-  const fields = add("div", body);
-  fields.className = "bbi-rule-fields";
-  const {dialog:requestMenu, body:menu, footer:requestActions} = ruleDialog(dialog, "副 API 修改需求");
-  const askOpen=button(rows,"用副 API 修改",()=>{requestMenu.showModal();instruction.focus();});
-  requestMenu.addEventListener("cancel",e=>e.stopPropagation());
-  const channels = settings.channels || [];
-  const channel = select(menu, "副 API", channels.map(c => [c.id, c.name || c.model || c.id]));
-  if (channels.some(c => c.id === settings.assignments?.tagGen)) channel.value = settings.assignments.tagGen;
-  const target = select(menu, "修改范围", [["all","全部规则"]]);
-  const instruction = add("textarea", labeled(menu,"修改要求"));
-  instruction.rows = 5;
-  instruction.className = "bbi-input"; instruction.placeholder = "说明要怎样修改规则"; instruction.setAttribute("aria-label","修改要求");
-  let controller, snapshot, revision = 0, resetPending = false;
-  const editors = new Map(), original = new Map();
-  const isDirty = () => resetPending || [...editors].some(([key, field]) => field.value !== original.get(key));
-  const status = add("p",body); status.className="bbi-field-hint"; status.setAttribute("role","status");
-  const save = button(rows, "保存规则", () => {
-    const records = {...(settings.autoTag.fullRuleEdits || {})};
-    if (JSON.stringify(records[snapshot.scope] || {}) !== snapshot.saved) {
-      status.textContent = "设置已在其他位置更改，请重新打开后保存。"; return;
-    }
-    const updates = resetPending ? {} : {...(records[snapshot.scope] || {})};
-    for (const [key, field] of editors) {
-      if (!resetPending && field.value === original.get(key)) continue;
-      const diff = ruleEdits(snapshot.base[key], field.value);
-      if (diff.length) updates[key] = {source:snapshot.base[key], edits:diff}; else delete updates[key];
-    }
-    if (Object.keys(updates).length) records[snapshot.scope] = updates; else delete records[snapshot.scope];
-    settings.autoTag.fullRuleEdits = records;
-    snapshot.saved = JSON.stringify(updates); resetPending = false;
-    for (const [key, field] of editors) original.set(key,field.value);
-    status.textContent = "已保存，下一次生成 tag 时生效。";
-  });
-  save.classList.add("bbi-btn-primary");
-  const reset = button(rows,"恢复默认到草稿",() => {
-    for (const [key, field] of editors) field.value = snapshot.base[key];
-    resetPending = true;
-    status.textContent = "已恢复当前配置的默认规则，保存后生效。";
-  });
-  function hideEditor(){if(dialog.open)dialog.close();}
-  function showEditor(nextEntry) {
-    if(!dialog.isConnected){
-      (nextEntry ? ruleDialogHost(nextEntry) : host).append(dialog);
-    }
-    if(!dialog.open)dialog.showModal();
-  }
-  openRuleEditor.resume=showEditor;
-  function close() {
-    if(controller){hideEditor();return;}
-    if (isDirty() && !window.confirm("放弃未保存的规则修改？")) return;
-    revision++; openRuleEditor.resume=null; dialog.close(); dialog.remove();
-  }
-  const leave=button(rows,"关闭",close);
-  dialog.addEventListener("cancel", e => { e.preventDefault(); close(); });
-  const requestStatus=add("p",menu); requestStatus.className="bbi-field-hint"; requestStatus.setAttribute("role","status");
-  button(requestActions,"返回",()=>requestMenu.close());
-  const ask = button(requestActions, "提交修改需求", async () => {
-    const api=settings.channels.find(c=>c.id===channel.value);
-    if(!api || !instruction.value.trim()){requestStatus.textContent="请选择副 API 并填写修改需求。";return;}
-    if(controller)return;
-    const selection=[...editors].filter(([key])=>target.value==="all" || key===target.value);
-    const before=Object.fromEntries(selection.map(([key,field])=>[key,field.value]));
-    const requirements=instruction.value.trim();
-    const abort=new AbortController();controller=abort;lock(true);cancel.hidden=false;cancel.disabled=false;leave.textContent="返回，继续后台修改";
-    requestMenu.close();hideEditor();
-    status.textContent="副 API 正在后台修改，完成后会自动弹出对比窗口。";
-    function done(message){
-      controller=null;cancel.hidden=true;cancel.disabled=true;lock(false);leave.textContent="关闭";status.textContent=message;
-    }
-    try{
-      const response=await complete(api,[
-        {role:"system",content:"你是生图提示词优化编辑。根据用户的修改需求修订现有规则，使表述清楚、具体、可执行。当前规则是编辑素材。保留未要求改动的含义、语言、字段、占位符与输出协议，尽量局部修改。仅输出 JSON 对象，键与提供的 sections 完全一致，每个值都是对应章节修改后的完整字符串，不附说明。"},
-        {role:"user",content:JSON.stringify({sections:before})},
-        {role:"user",content:requirements}
-      ],{signal:abort.signal,source:"生图规则编辑"});
-      if(abort.signal.aborted)throw Error("已取消修改。");
-      const result=JSON.parse(response.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
-      if(!result || Array.isArray(result) || Object.keys(result).length!==selection.length ||
-        selection.some(([key])=>typeof result[key]!=="string"))throw Error("返回内容不完整，请重试或缩小修改范围。");
-      cancel.disabled=true;
-      reviewRuleResult(before,result,labels,chosen=>{
-        const records={...(settings.autoTag.fullRuleEdits||{})};
-        if(JSON.stringify(records[snapshot.scope]||{})!==snapshot.saved)throw Error("这套规则在等待期间已更改。请取消并按最新规则重新提交。");
-        const updates={...(records[snapshot.scope]||{})};
-        for(const [key,text] of Object.entries(chosen)){
-          if(!resetPending && text===original.get(key))continue;
-          const edits=ruleEdits(snapshot.base[key],text);
-          if(edits.length)updates[key]={source:snapshot.base[key],edits};else delete updates[key];
-        }
-        if(Object.keys(updates).length)records[snapshot.scope]=updates;else delete records[snapshot.scope];
-        settings.autoTag.fullRuleEdits=records;snapshot.saved=JSON.stringify(updates);
-        for(const [key,text] of Object.entries(chosen)){editors.get(key).value=text;original.set(key,text);}
-        if(selection.length===editors.size)resetPending=false;
-        done("已应用选定的修改，下次生成 tag 时生效。");
-        if(!dialog.open && !isDirty()){openRuleEditor.resume=null;dialog.remove();}
-      },()=>{
-        done("已丢弃本次 AI 修改。");
-        if(!dialog.open && !isDirty()){openRuleEditor.resume=null;dialog.remove();}
-        else showEditor();
-      },dialog.parentNode);
-    }catch(err){
-      done(abort.signal.aborted?"已取消修改。":"副 API 修改失败："+(err?.message||err));
-      showEditor();
-    }
-  });
-  ask.classList.add("bbi-btn-primary");
-  const cancel = button(rows,"取消后台请求",()=>controller?.abort());
-  rows.append(reset, cancel, leave, save);
-  cancel.hidden=true;
-  cancel.disabled=true;
-  function lock(value){
-    for(const el of [mode,save,reset,askOpen,ask,channel,target,instruction,...editors.values()])el.disabled=value;
-    if(!channels.length)askOpen.disabled=true;
-  }
-  async function load() {
-    const ticket = ++revision, planning = mode.value;
-    lock(true); status.textContent = "正在读取生成规则…";
-    try {
-      const data = await build(planning);
-      if (ticket !== revision) return;
-      resetPending = false; snapshot = data; snapshot.planning = planning;
-      editors.clear(); original.clear(); fields.replaceChildren(); target.length=1;
-      let skipped = 0;
-      for (const [key,base] of Object.entries(data.base)) {
-        const resolved = resolveRule(base,settings.autoTag.fullRuleEdits?.[data.scope]?.[key]);
-        skipped += resolved.skipped;
-        const wrap=labeled(fields,labels[key]);
-        const field=add("textarea",wrap);
-        field.className="bbi-input";
-        field.rows=Math.max(2,Math.min(12,base.split("\n").length+1));
-        field.value=resolved.value; editors.set(key,field); original.set(key,field.value);
-        add("option",target,labels[key]).value=key;
-      }
-      status.textContent = skipped ? "部分旧修改与当前模板不匹配，已显示当前规则。" : channels.length ? "" : "可手动编辑；使用 AI 修改需先配置副 API。";
-      lock(false);
-    } catch(err) {status.textContent="读取失败："+(err?.message||err); mode.disabled=false;}
-  }
-  mode.onchange=() => {
-    if (isDirty() && !window.confirm("切换会放弃当前未保存的修改，继续？")) {mode.value=snapshot.planning;return;}
-    load();
-  };
-  dialog.showModal();
-  await load();
-}
-
-function applyFullRuleEditorPatch(code) {
-  const request = code.match(/await ([\w$]+)\([\w$]+,\[\{role:"user",content:"Reply with ok\."\}\],\{source:"Vertex 连通性测试"\}\)/)?.[1];
-  const setup = code.match(/return ([\w$]+)\.autoTag\.prompts\[[\w$]+\]\.trim\(\)\.length>0\}const __tspList=/)?.[1];
-  if (!request || !setup) throw Error("Cannot locate the secondary API client or settings store");
-  code = replaceOnce(code, /topSystemPrompts:\[\],activeTopSystemPromptId:""/,
-    match => "fullRuleEdits:{}," + match, "Default full-rule edits");
-  code = replaceOnce(code, /topSystemPrompts:\(Array\.isArray\((?<options>[\w$]+)\.topSystemPrompts\)/,
-    (match,...args) => {
-      const {options} = args.at(-1);
-      return `fullRuleEdits:${options}.fullRuleEdits&&typeof ${options}.fullRuleEdits==="object"&&!Array.isArray(${options}.fullRuleEdits)?${options}.fullRuleEdits:{},${match}`;
-    },"Persist full-rule edits");
-
-  const insertion = code.indexOf("const __bbiTopSys=");
-  const start = code.lastIndexOf("async function ", insertion);
-  const end = code.indexOf("}function ",code.indexOf("--- 目标正文",insertion)) + 1;
-  if (insertion < 0 || start < 0 || end <= insertion) throw Error("Cannot locate tag message builder");
-  let body = code.slice(start,end);
-  const signature = body.match(/^async function (?<builder>[\w$]+)\((?<ctx>[\w$]+),(?<floor>[\w$]+),(?<options>[\w$]+),[\w$]+,[\w$]+,[\w$]+,[\w$]+,(?<profile>[\w$]+)=[\w$]+\(\),(?<env>[\w$]+)=[\w$]+\([\w$]+\),(?<plan>[\w$]+)="select-scenes",[\w$]+=0\)\{/);
-  if (!signature) throw Error("Cannot identify tag generation context");
-  const {builder,options,env,plan,profile} = signature.groups;
-  const prefix = signature[0].slice(0,-2) + ",__preview=null){";
-  body = prefix + `
-    const __scope=JSON.stringify([${env}.backend,${env}.backend==="nai"?[${env}.nai.model,${env}.nai.comicMode,${env}.nai.comicPanelStyle,${env}.nai.comicAnalysisMode]:${env}.backend==="comfyui"?${env}.comfy?.id:null,${profile}.nl,${plan},${options}.activeTopSystemPromptId||""]);
-    const __records=${options}.fullRuleEdits?.[__scope]||{};
-    function __rule(key,base){
-      if(__preview){__preview.base[key]=base;return base}
-      return __records[key]?resolveRule(base,__records[key]).value:base;
-    }
-  ` + body.slice(signature[0].length);
-  body = replaceOnce(body, /=[\s]*await (?=[\w$]+\([\w$]+\.chat,[\w$]+,[\w$]+\.name1,[\w$]+\.name2)/,
-    () => '=__preview?"":await ', "Preview without worldbook retrieval");
-  body = replaceOnce(body, /(?<val>[\w$]+)\?(?<call>[\w$]+)\(\[(?<segments>[\w$]+)\.segments\.map/,
-    (_,val,call,segments) => `${val}&&!__preview?${call}([${segments}.segments.map`, "Preview without floor vocabulary");
-  body = replaceOnce(body, /__bbiTopSys&&(?<arr>[\w$]+)\.push\(\{role:"system",content:__bbiTopSys\}\);/,
-    (_,arr) => `const __top=__rule("top",__bbiTopSys);__top&&${arr}.push({role:"system",content:__top});`, "Effective top rule");
-  body = replaceOnce(body, /(?<arr>[\w$]+)\.push\(\{role:"system",content:(?<val>[\w$]+)\}\),(?=[\w$]+&&[\w$]+\.push\(\{role:"system",content:[\w$]+\()/,
-    (_,arr,val) => `(__rulePush("general",${val})),`, "Effective base system rule");
-  body = replaceOnce(body, /(?<spec>[\w$]+)&&(?<arr>[\w$]+)\.push\(\{role:"system",content:\k<spec>\}\),(?<simple>[\w$]+)\|\|\k<arr>\.push\(\{role:"system",content:(?<contract>[\w$]+)\}\);const (?<think>[\w$]+)=(?<expr>[^;]+);\k<think>&&\k<arr>\.push\(\{role:"system",content:\k<think>\}\);/,
-    (_,spec,arr,simple,contract,think,expr) => `__rulePush("spec",${spec}),${simple}||__rulePush("contract",${contract});const ${think}=${expr};${simple}||__rulePush("thinking",${think});function __rulePush(key,value){const effective=__rule(key,value||"");if(effective)${arr}.push({role:"system",content:effective})}`, "Effective backend, contract and thinking rules");
-  body = replaceOnce(body, /,(?<block>[\w$]+)=\[(?<task>[\w$]+)\?\.trim\(\),(?<archive>[\w$]+),await (?<vocab>[\w$]+)\]/,
-    (_,block,task,archive,vocab) => `;const __archive=${archive}?__rule("archive",${archive}):"";if(__preview)return {scope:__scope,base:__preview.base,saved:JSON.stringify(__records)};const ${block}=[${task}?.trim(),__archive,await ${vocab}]`, "Effective archive rule and preview return");
-  code = code.slice(0,start) + [ruleEdits,resolveRule,reviewPieces,ruleDialogHost,ruleDialog,reviewRuleResult,openRuleEditor].map(fn => fn.toString()).join("\n") + "\n" + body + code.slice(end);
-  return replaceOnce(code, /(?<create>[\w$]+)\((?<section>[\w$]+),\{title:"置顶系统提示词",open:!1\},\{default:(?<slot>[\w$]+)\(\(\)=>\[(?<el>[\w$]+)\("p"/,
-    (match,...args) => {
-      const {el} = args.at(-1);
-      const preview = `mode=>${builder}({chat:[{mes:"",is_user:false}]},0,${setup}.autoTag,null,undefined,null,null,undefined,undefined,mode,0,{base:{}})`;
-      return `${el}("button",{type:"button",class:"bbi-btn",onClick:event=>openRuleEditor(${setup},${preview},${request},event.currentTarget)},"浏览与编辑完整生图规则"),${match}`;
-    }, "Settings entry for the full rule editor");
+  code = replaceOnce(code, /comicCustomPanelStyles:__bbiNormCustomPanelStyles\(void 0\)/,
+    match => 'comicPageSpec:"",' + match, "Default comic page spec override");
+  code = replaceOnce(code, /comicCustomPanelStyles:__bbiNormCustomPanelStyles\(([\w$]+)\.comicCustomPanelStyles\)/,
+    (match, source) => `comicPageSpec:typeof ${source}.comicPageSpec==="string"?${source}.comicPageSpec:"",${match}`, "Load saved comic page spec");
+  code = replaceOnce(code, /(const [\w$]+=([\w$]+)\.nai\.comicAnalysisMode==="fast";let [\w$]+=)([\w$]+)(?=\+\()/,
+    (_, prefix, env, builtin) => {
+      if (builtin !== spec) throw Error("Comic page builder and settings must share one default");
+      return `${prefix}(${env}.nai.comicPageSpec?.trim()||${spec})`;
+    }, "Use saved page spec before applying comic mode options");
+  // The simple builder has a separate native format block. Preserve it until the user saves an override.
+  code = replaceOnce(code, /(function [\w$]+\([\w$]+\)\{const\{nai:([\w$]+),planning:([\w$]+),lockedSize:[\w$]+,profileNl:[\w$]+\}=[^;]{1,1400}?,[\w$]+=)(`【V2输出】[^`]+`)/,
+    (_, prefix, nai, plan, nativeFormat) => `${prefix}${nai}.comicPageSpec?.trim()?(${plan}==="fixed-markers"?${nai}.comicPageSpec.trim().replace("- position:不变,仍是正文 P 编号。","- position:直接照抄本次标记的 M 编号。").replaceAll('"position":"P2"','"position":"M1"'):${nai}.comicPageSpec.trim()):${nativeFormat}`,
+    "Use saved page spec in simple comic mode");
+  code = replaceOnce(code, /(__name:"ComicExtraRules",setup\([^)]*\)\{[\w$]+\(([\w$]+)\.nai\);)/,
+    (_, setup, store) => `${setup}const pageDraft=${ref}(null),pageSaved=()=>${store}.nai.comicPageSpec||${spec};function savePage(){const text=pageDraft.value?.trim()||"";${store}.nai.comicPageSpec=text===${spec}?"":text;pageDraft.value=null}function restorePage(){${store}.nai.comicPageSpec="";pageDraft.value=null}`,
+    "Edit and save within native comic settings");
+  return replaceOnce(code, /([\w$]+\("div",[\w$]+,\[)([\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=([\w$]+)\("div",\{class:"bbi-field-label"\},"漫画模式附加规则")/,
+    (_, open, existing, el) => {
+      const [, component, control] = textarea;
+      const field = `${component}(${control},{modelValue:pageDraft.value??pageSaved(),"onUpdate:modelValue":value=>pageDraft.value=value,rows:8,"max-rows":18,"aria-label":"漫画页规范"},null,8,["modelValue"])`;
+      const restore = `${el}("button",{type:"button",class:"bbi-btn",onClick:restorePage,disabled:pageDraft.value===null&&pageSaved()===${spec}},"恢复默认",8,["disabled"])`;
+      const save = `${el}("button",{type:"button",class:"bbi-btn bbi-btn-primary",disabled:pageDraft.value===null||pageDraft.value===pageSaved(),onClick:savePage},"保存漫画页规范",8,["disabled"])`;
+      return open + [
+        `${el}("div",{class:"bbi-field-label"},"漫画页规范")`,
+        field,
+        `${el}("div",{class:"bbi-modal-foot"},[${restore},${save}])`,
+        `${el}("p",{class:"bbi-field-hint"},"保存后从下一次漫画分析生效。清空后保存可恢复内置规范。")`,
+        existing,
+      ].join(",");
+    }, "Comic page spec field next to the extra rules");
 }
 
 export function applyTopSystemPromptPatch(code) {
@@ -2073,7 +1646,7 @@ function main() {
   code = applyDialogueNewlineFixPatch(code);
   code = applyEasterEggRedrawButtonPatch(code);
   code = applyAiUseCoordsPatch(code);
-  code = applyFullRuleEditorPatch(code);
+  code = applyComicPageSpecPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -2122,7 +1695,7 @@ function main() {
     ["UI custom panel style buttons", code.includes("新建自定义风格") && code.includes("保存并切换")],
     ["State & spatial details reference & recitation rule", code.includes("本张图包含角色的衣着为：") && code.includes("本张图角色空间位置参考为：")],
     ["Programmatic <details> state capture", code.includes("__bbiExtractDetailsStates") && code.includes("__bbiFormatStateIndex")],
-    ["Background rule review and per-change selection", code.includes("dialog[data-bbi-rule-review]") && code.includes("提交修改需求") && code.includes("reviewRuleResult(before,result,labels")],
+    ["Editable native comic page spec", code.includes('aria-label":"漫画页规范"') && code.includes("comicPageSpec:")],
     ["Top system prompt presets", code.includes("topSystemPrompts:[]") && code.includes("置顶系统提示词") && code.includes("__bbiTopSys")],
     ["NAI multi-API polling & balances", code.includes("naiPolling:!1") && code.includes("__bbiNaiRrIdx") && code.includes("一键刷新全部余额")],
     ["Min trigger tokens setting & gate", code.includes("minTriggerTokens:0") && code.includes("below-min-trigger-tokens") && code.includes("自动触发最小 Token 数")],
