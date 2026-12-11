@@ -3,7 +3,7 @@
   "loading_order": 100,
   "requires": [],
   "optional": [],
-  "js": "dist/index.js?ver=0.4.45-fix&rev=4aaed234a6e9",
+  "js": "dist/index.js?ver=0.4.45-fix&rev=a9a2a6a8a5ff",
   "author": "柏柏",
   "version": "0.4.45-fix",
   "homePage": "https://github.com/1423874838/ST-BaiBai-Image",

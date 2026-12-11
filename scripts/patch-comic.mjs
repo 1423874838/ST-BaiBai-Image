@@ -402,6 +402,42 @@ function applyComicPageSpecPatch(code) {
     }, "Comic page spec field next to the extra rules");
 }
 
+function comicGutterPriority(gutter) {
+  const layout = {
+    bleed: "The page artwork touches the top and bottom edges. Panels in the same row have very narrow gaps, while separate rows have wider white gutters. Only designated key panels may bleed off one side edge.",
+    boxed: "white border. Every panel stays inside an even white outer margin on all four sides. Full-page panels and figures breaking panel borders also stay inside this outer margin.",
+    fullbleed: "full bleed, edge to edge. The artwork reaches all four canvas edges with no white outer margin. Panels remain distinguishable through clear dividing lines or composition boundaries.",
+    ink: "black border. Panels touch each other and are separated only by thick black ink lines, with no white gaps between panels and no white outer margin.",
+  }[gutter.id];
+  return [
+    "【留白方案最终约束】",
+    "当前选择：" + gutter.label,
+    gutter.rule.replaceAll("@page", "Base").replaceAll("<image>", "最终提示词"),
+    "在页面外边距、格间留白、分隔线和出血范围上，本选择优先于内置或自定义分镜、漫画页规范、附加规则与示例。分镜的格数、位置、景别和阅读次序在该范围内实现。",
+    "将下列英文要求落实到每页 Base 和相关画格的边界描述：" + layout,
+    "出稿时按本选择统一边缘与格沟，只输出相容的视觉标签。分镜中的白边、黑沟、窄沟、全出血或破框等写法若冲突，调整为本选择允许的范围。整页单格同样适用。",
+  ].join("\n");
+}
+
+function applyComicGutterPriorityPatch(code) {
+  const simple = code.match(/function [\w$]+\([\w$]+\)\{const\{nai:([\w$]+),planning:[\w$]+,lockedSize:[\w$]+,profileNl:[\w$]+\}=[\w$]+,[\w$]+=[\w$]+\(\1\.comicPanelStyle,\1\.comicCustomPanelStyles\),([\w$]+)=([\w$]+)\(\1\.comicGutter\)/);
+  if (!simple) throw Error("Cannot locate native gutter resolver or simple comic builder");
+  const resolver = simple[3];
+  code = comicGutterPriority.toString() + "\n" + code;
+  // Append after extra rules so stored styles and page specs cannot override the selected gutter.
+  code = replaceOnce(code,
+    /const ([\w$]+)=\(([\w$]+)\.nai\.comicExtraRules\?\?""\)\.trim\(\);return \1&&\(([\w$]+)\+=\x60\n\n━━━ 六、附加规则\(优先级最高\) ━━━\n[^\x60]+\x60\),\3\}/,
+    (match, extra, env, result) => match.replace("六、附加规则(优先级最高)", "六、附加规则（页面边界服从留白方案）").slice(0,-1) + '+"\\n\\n"+comicGutterPriority(' + resolver + '(' + env + '.nai.comicGutter))}',
+    "Apply gutter priority after standard and fast comic rules");
+  code = replaceOnce(code,
+    /(\x60【结构示例】以下只示范一页的字段，实际页数与标记按本次任务。示例人物和外貌不覆盖实际角色库。\n[\s\S]{0,3500}?\}\x60\)),([\w$]+)\.join\((\x60\n\n\x60|"\\n\\n")\)\}/,
+    (_, example, lines, delimiter) => example + ',' + lines + '.push(comicGutterPriority(' + simple[2] + ')),' + lines + '.join(' + delimiter + ')}',
+    "Apply gutter priority after simple comic examples");
+  return replaceOnce(code, /" 留白决定画格之间和页面边缘如何分隔。"/,
+    () => '" 留白决定画格之间和页面边缘如何分隔，优先于分镜规则、漫画页规范和附加规则中的边距与出血要求。"',
+    "Explain gutter priority beside the existing selector");
+}
+
 export function applyTopSystemPromptPatch(code) {
   // T1. Add global helpers + default autoTag fields (topSystemPrompts, activeTopSystemPromptId)
   code = replaceOnce(
@@ -1647,6 +1683,7 @@ function main() {
   code = applyEasterEggRedrawButtonPatch(code);
   code = applyAiUseCoordsPatch(code);
   code = applyComicPageSpecPatch(code);
+  code = applyComicGutterPriorityPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -1676,6 +1713,7 @@ function main() {
 
   // 16. Post-patch assertions
   const assertions = [
+    ["Final gutter priority in both comic builders", code.includes("【留白方案最终约束】") && (code.match(/comicGutterPriority\(/g)||[]).length === 3],
     ["comicDialogue default", code.includes("comicDialogue:!0")],
     ["comicColorMode default", code.includes('comicColorMode:"color"')],
     ["Dialogue contract embedded", code.includes("【文字、对白与气泡演出契约（简体中文）】")],
