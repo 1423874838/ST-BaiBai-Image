@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const ROOT = process.cwd();
@@ -386,7 +387,10 @@ function applyComicPageSpecPatch(code) {
   code = replaceOnce(code, /(__name:"ComicExtraRules",setup\([^)]*\)\{[\w$]+\(([\w$]+)\.nai\);)/,
     (_, setup, store) => `${setup}const pageDraft=${ref}(null),pageSaved=()=>${store}.nai.comicPageSpec||${spec};function savePage(){const text=pageDraft.value?.trim()||"";${store}.nai.comicPageSpec=text===${spec}?"":text;pageDraft.value=null}function restorePage(){${store}.nai.comicPageSpec="";pageDraft.value=null}`,
     "Edit and save within native comic settings");
-  return replaceOnce(code, /([\w$]+\("div",[\w$]+,\[)([\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=([\w$]+)\("div",\{class:"bbi-field-label"\},"漫画模式附加规则")/,
+  // 0.4.50 renamed the heading. Identify the first field in ComicExtraRules
+  // by the component and its rule tabs, keeping the native label untouched.
+  const heading = /(__name:"ComicExtraRules",setup\([^)]*\)\{(?:(?!__name:)[\s\S])*?[\w$]+\("div",[\w$]+,\[)([\w$]+\[\d+\]\|\|\([\w$]+\[\d+\]=([\w$]+)\("div",\{class:"bbi-field-label"\},)(?="[^"]+"[^;]{0,300}bbi-comic-rule-tab-)/;
+  return replaceOnce(code, heading,
     (_, open, existing, el) => {
       const [, component, control] = textarea;
       const field = `${component}(${control},{modelValue:pageDraft.value??pageSaved(),"onUpdate:modelValue":value=>pageDraft.value=value,rows:8,"max-rows":18,"aria-label":"漫画页规范"},null,8,["modelValue"])`;
@@ -399,7 +403,7 @@ function applyComicPageSpecPatch(code) {
         `${el}("p",{class:"bbi-field-hint"},"保存后从下一次漫画分析生效。清空后保存可恢复内置规范。")`,
         existing,
       ].join(",");
-    }, "Comic page spec field next to the extra rules");
+    }, "Comic page spec field next to the extra rules", '__name:"ComicExtraRules"');
 }
 
 function comicGutterPriority(gutter) {
@@ -1708,6 +1712,8 @@ function main() {
   code = code.replaceAll(`[柏宝绘] 已加载 v${upstreamVersion},`, `[柏宝绘] 已加载 v${mf.version},`);
 
   // 15. Syntax verification (ES Module compatible check via vm.Script)
+  // Functions injected via toString() retain the patch script's checkout line endings.
+  code = code.replace(/\r\n/g, "\n");
   new vm.Script(code.replace(/\bimport\.meta\b/g, '({url:""})'), { filename: "dist/index.js" });
   console.log("OK [ESM syntax verification passed]");
 
@@ -1757,7 +1763,7 @@ function main() {
   console.log(`OK [manifest.json updated -> v${mf.version}]`);
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname);
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isDirectRun) {
   main();
 }
