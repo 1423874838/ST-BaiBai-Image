@@ -189,3 +189,19 @@ test("a first confirmed garment is registered and inherited across a cut",()=>{
     assert.match(page.characters.find(c=>c.name==="小陈").tag,/navy coat/);
   assert.match(job.images[0].visualState.changes["小陈"].outfit,/navy coat/);
 });
+
+const buildBase = fn('__bbiBaseDialogue=');
+for(const comicDialogue of [true,false]) for(const comicColorMode of ["color","monochrome"]){
+  test("comic base calls quality builder, dialogue="+comicDialogue+", "+comicColorMode,()=>{
+    const output=buildBase({model:"nai-diffusion-5",comicMode:true,comicDialogue,comicColorMode,
+      qualityTags:"high quality, no text",activeArtistId:"demo",
+      artistPresets:[{id:"demo",prompt:"test style",quality:""}]},
+      "comic, full color, park, Text: 早安");
+    assert.match(output,/test style, /);
+    assert.match(output,/high quality/);
+    assert.equal(output.includes("no text"),!comicDialogue);
+    assert.equal(output.includes("\nText: 早安"),comicDialogue);
+    assert.equal(output.includes("monochrome"),comicColorMode==="monochrome");
+    assert.equal(output.includes("full color"),comicColorMode==="color");
+  });
+}
