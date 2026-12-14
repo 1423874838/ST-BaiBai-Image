@@ -303,9 +303,9 @@ export function applyDetailsStateCapturePatch(code) {
   // blocks by character offset, attach active state to each P# segment, and append grouped index to promptText.
   code = replaceOnce(
     code,
-    /function (?<hn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)\)\{const (?<n>[\w$]+)=String\(\k<e>\?\?""\),(?<s>[\w$]+)=(?<cf>[\w$]+)\(\[\.\.\.(?<iv>[\w$]+)\(\k<n>,\k<t>\),\.\.\.(?<ss>[\w$]+)\(\k<n>,new RegExp\((?<vr>[\w$]+),"g"\)\)\]\),(?<i>[\w$]+)=(?<hfn>[\w$]+)\(\k<n>\)\.map\((?<o>[\w$]+)=>\(\{sourceLine:\k<o>\.index,text:(?<mfn>[\w$]+)\(\k<n>,\k<o>,\k<s>\)\}\)\)\.filter\(\k<o>=>!!\k<o>\.text\)\.map\(\(\k<o>,(?<r>[\w$]+)\)=>\(\{id:`P\$\{\k<r>\+1\}`,\.\.\.\k<o>\}\)\);return\{promptText:\k<i>\.map\(\k<o>=>`\$\{\k<o>\.text\} ⟦\$\{\k<o>\.id\}⟧`\)\.join\(`\n\n`\),segments:\k<i>\}\}/,
+    /function (?<hn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+)(?<options>,[\w$]+=!1)?\)\{const (?<n>[\w$]+)=String\(\k<e>\?\?""\),(?<s>[\w$]+)=(?<cf>[\w$]+)\(\[\.\.\.(?<iv>[\w$]+)\(\k<n>,\k<t>\),(?<filters>\.\.\.[\w$]+\?\[\]:[\w$]+\(\k<n>,[\w$]+\),)?\.\.\.(?<ss>[\w$]+)\(\k<n>,new RegExp\((?<vr>[\w$]+),"g"\)\)\]\),(?<i>[\w$]+)=(?<hfn>[\w$]+)\(\k<n>\)\.map\((?<o>[\w$]+)=>\(\{sourceLine:\k<o>\.index,text:(?<mfn>[\w$]+)\(\k<n>,\k<o>,\k<s>\)\}\)\)\.filter\(\k<o>=>!!\k<o>\.text\)\.map\(\(\k<o>,(?<r>[\w$]+)\)=>\(\{id:`P\$\{\k<r>\+1\}`,\.\.\.\k<o>\}\)\);return\{promptText:\k<i>\.map\(\k<o>=>`\$\{\k<o>\.text\} ⟦\$\{\k<o>\.id\}⟧`\)\.join\(`\n\n`\),segments:\k<i>\}\}/,
     (...args) => {
-      const { hn, e, t, n, s, cf, iv, ss, vr, i, hfn, o, mfn, r } = args.at(-1);
+      const { hn, e, t, options = "", filters = "", n, s, cf, iv, ss, vr, i, hfn, o, mfn, r } = args.at(-1);
       return (
         `function __bbiExtractDetailsStates(_raw){` +
         `const _out=[],_re=/<details\\b[^>]*>[\\s\\S]*?<summary\\b[^>]*>([\\s\\S]*?)<\\/summary>([\\s\\S]*?)<\\/details>/gi;` +
@@ -332,9 +332,9 @@ export function applyDetailsStateCapturePatch(code) {
         `if(_g.c)_lines.push("  · 状态与衣着："+_g.c.replace(/\\n+/g," / "));` +
         `if(_g.sp)_lines.push("  · 角色空间状态："+_g.sp.replace(/\\n+/g," / "))}` +
         `return _lines.join("\\n")}` +
-        `function ${hn}(${e},${t}){` +
+        `function ${hn}(${e},${t}${options}){` +
         `const ${n}=String(${e}??""),_det=__bbiExtractDetailsStates(${n}),` +
-        `${s}=${cf}([...${iv}(${n},${t}),...${ss}(${n},new RegExp(${vr},"g")),..._det.map(_b=>({start:_b.start,end:_b.end}))]),` +
+        `${s}=${cf}([...${iv}(${n},${t}),${filters}...${ss}(${n},new RegExp(${vr},"g")),..._det.map(_b=>({start:_b.start,end:_b.end}))]),` +
         `${i}=${hfn}(${n}).map(${o}=>{` +
         `const _tx=${mfn}(${n},${o},${s});if(!_tx)return null;` +
         `let _c="",_sp="";` +
@@ -986,7 +986,7 @@ export function applyWorldbookWhitelistAndEasterEggPatch(code) {
       const idx = match.lastIndexOf(tailAnchor);
       const before = match.slice(0, idx);
       const ctx = code.match(
-        /const (?<ae>[\w$]+)=\{plan:null\},(?<se>[\w$]+)=(?<ue>[\w$]+)=>\{const [\w$]+=(?<lo>[\w$]+)\(\k<ue>,(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:(?<M>[\w$]+)\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:\k<M>\.maxImages,void 0,[\w$]+\.mode==="illustration"\?void 0:\{fastLook:(?<X>[\w$]+)\}\);[\s\S]*?if\((?<ce>[\w$]+)\)\{const [\w$]+=(?<ad>[\w$]+)\(\k<ce>,(?<Q>[\w$]+)\);await (?<So>[\w$]+)\(\k<ce>,(?<Ae>[\w$]+),\{signal:(?<v>[\w$]+)\.signal,[\s\S]*?else await (?<Fr>[\w$]+)\(\k<Ae>,/
+        /const (?<ae>[\w$]+)=\{plan:null\},(?<se>[\w$]+)=(?<ue>[\w$]+)=>\{const [\w$]+=(?<lo>[\w$]+)\(\k<ue>,(?<p>[\w$]+)\.segments,(?<h>[\w$]+)\?0:(?<M>[\w$]+)\.minImages,\k<h>\?Number\.MAX_SAFE_INTEGER:\k<M>\.maxImages,void 0,[\w$]+\.mode==="illustration"\?void 0:\{fastLook:(?<X>[\w$]+)(?:,wardrobeMode:\k<M>\.wardrobeMode)?\}\);[\s\S]*?if\((?<ce>[\w$]+)\)\{const [\w$]+=(?<ad>[\w$]+)\(\k<ce>,(?<Q>[\w$]+)\);await (?<So>[\w$]+)\(\k<ce>,(?<Ae>[\w$]+),\{signal:(?<v>[\w$]+)\.signal,[\s\S]*?else await (?<Fr>[\w$]+)\(\k<Ae>,/
       );
       const rhMatch = code.match(
         /(?<r>[\w$]+)\?`重写提示词\(第 \$\{(?<e>[\w$]+)\} 楼/
