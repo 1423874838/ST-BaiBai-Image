@@ -237,13 +237,30 @@ test("three distinct people survive a portrait cut and a return to the group",()
   }
   assert.match(img.visualState.facts,/【在场】/);
 });
-test("a missing person is rejected even with a decoration or a wrong Base count",()=>{
+test("a wide frame can omit a distant person for the entire page, even when Base copied cast",()=>{
+  const page=group();
+  page.characters=page.characters.filter(c=>c.name!=="叶");
+  page.tag=page.tag.replaceAll("Group shot","Wide shot");
+  const [img]=readPage([page]).images;
+  assert.match(img.visualState.facts,/【在场】\["林","周","叶"\]/);
+  assert.doesNotMatch(img.tag,/2girls|1boy/);
+  assert.match(img.tag,/3 panels, This is the upper right panel/);
+  assert.ok(img.characters.every(c=>c.name!=="叶"));
+});
+test("visible participant needs a real row; a decoration is not a substitute",()=>{
   const page=group();
   page.characters.pop();
   page.characters.push({name:"reaction_head_1",panel:panels[2],tag:"small face"});
-  assert.throws(()=>readPage([page]),/漏画在场角色 叶/);
-  page.characters=page.characters.filter(c=>c.name!=="叶");
-  assert.throws(()=>readPage([page]),/人数/);
+  page.presence=[{panel:panels[2],visible:trio}];
+  assert.throws(()=>readPage([page]),/取景内缺少人物条目 叶/);
+  page.presence[0]={panel:panels[2],visible:["林","周"],offscreen:["叶"]};
+  assert.equal(readPage([page]).images.length,1);
+});
+test("keep correct headcounts, or omit only incorrect count tokens; don't change dialogue or crowds",()=>{
+  const rows=[{name:"林"},{name:"林"},{name:"周"},{name:"sfx_1"}];
+  assert.equal(api.__bbiFrameCount("comic, 2girls, 4 panels",rows),"comic, 2girls, 4 panels");
+  assert.equal(api.__bbiFrameCount("comic, 2girls, 1boy, 4 panels\nText: 2girls",rows),"comic, 4 panels\nText: 2girls");
+  assert.equal(api.__bbiFrameCount("comic, 5 girls, crowd",rows),"comic, 5 girls, crowd");
 });
 test("interaction needs both named people in that panel, even in a tight crop",()=>{
   const p=group();
@@ -260,8 +277,8 @@ test("same scene retains cast across responses, quoted departure updates roster"
   q.position="P2";q.cast.pop();q.characters=q.characters.filter(c=>c.name!=="叶");
   q.tag=q.tag.replace("2girls","1girl");
   const facts=readPage([p]).images[0].visualState.facts;
-  assert.throws(()=>readPage([q],facts),/上一页仍在场/);
-  assert.throws(()=>readPage([p,q]),/上一页仍在场/);
+  assert.match(readPage([q],facts).images[0].visualState.facts,/【在场】.*叶/);
+  assert.match(readPage([p,q]).images[1].visualState.facts,/【在场】.*叶/);
   p.presence=[{panel:panels[2],leave:["叶"],quote:"叶离开公园"}];
   assert.throws(()=>readPage([p,q]),/出入缺少原文/);
   const story=[{...segments[0],text:"叶离开公园"},segments[1]];
