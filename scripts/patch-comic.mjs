@@ -1464,6 +1464,153 @@ export function applyAiUseCoordsPatch(code) {
 }
 
 
+
+export function applyWardrobeChannelPatch(code) {
+  // W1. Default settings: assignments.wardrobe
+  code = replaceOnce(
+    code,
+    /assignments:\{tagGen:""\}/,
+    'assignments:{tagGen:"",wardrobe:""}',
+    "Default assignments.wardrobe",
+    "assignments:{"
+  );
+
+  // W2. Settings normalization: preserve assignments.wardrobe
+  code = replaceOnce(
+    code,
+    /(?<sVar>[\w$]+)\.assignments=\{tagGen:typeof (?<oVar>[\w$]+)\.tagGen=="string"\?\k<oVar>\.tagGen:""\}/,
+    (...args) => {
+      const { sVar, oVar } = args.at(-1);
+      return `${sVar}.assignments={tagGen:typeof ${oVar}.tagGen=="string"?${oVar}.tagGen:"",wardrobe:typeof ${oVar}.wardrobe=="string"?${oVar}.wardrobe:""}`;
+    },
+    "Normalize assignments.wardrobe",
+    ".assignments={tagGen:"
+  );
+
+  // W3. Synced channels cleanup: clear deleted wardrobe channel
+  code = replaceOnce(
+    code,
+    /(?<cfg>[\w$]+)\.assignments\.tagGen&&!(?<set>[\w$]+)\.has\(\k<cfg>\.assignments\.tagGen\)&&\(\k<cfg>\.assignments\.tagGen=""\)/,
+    (m, ...args) => {
+      const { cfg, set } = args.at(-1);
+      return `${m},${cfg}.assignments.wardrobe&&${cfg}.assignments.wardrobe!=="__main__"&&!${set}.has(${cfg}.assignments.wardrobe)&&(${cfg}.assignments.wardrobe="")`;
+    },
+    "Cleanup deleted wardrobe channel on sync",
+    ".assignments.tagGen&&!"
+  );
+
+  // W4. Channel delete button cleanup: clear deleted wardrobe channel
+  code = replaceOnce(
+    code,
+    /(?<cfg>[\w$]+)\.assignments\.tagGen===(?<id>[\w$]+)&&\(\k<cfg>\.assignments\.tagGen=""\)/,
+    (m, ...args) => {
+      const { cfg, id } = args.at(-1);
+      return `${m},${cfg}.assignments.wardrobe===${id}&&(${cfg}.assignments.wardrobe="")`;
+    },
+    "Cleanup deleted wardrobe channel on delete",
+    ".assignments.tagGen==="
+  );
+
+  // W5. Helper __bbiWardrobeChannel() right after es()
+  let esFnName = "";
+  let cfgVarName = "";
+  code = replaceOnce(
+    code,
+    /function (?<esFn>[\w$]+)\(\)\{const (?<eVar>[\w$]+)=(?<cfg>[\w$]+)\.assignments\.tagGen;return \k<eVar>\?\k<cfg>\.channels\.find\((?<tVar>[\w$]+)=>\k<tVar>\.id===\k<eVar>\)\?\?null:null\}/,
+    (m, ...args) => {
+      const { esFn, cfg } = args.at(-1);
+      esFnName = esFn;
+      cfgVarName = cfg;
+      return `${m}function __bbiWardrobeChannel(){const _w=${cfg}.assignments?.wardrobe;if(_w==="__main__")return null;if(_w)return ${cfg}.channels.find(_t=>_t.id===_w)??null;return ${esFn}()}`;
+    },
+    "Helper __bbiWardrobeChannel()",
+    ".assignments.tagGen;return"
+  );
+
+  const esEsc = esFnName.replace(/\$/g, "\\$");
+  const cfgEsc = cfgVarName.replace(/\$/g, "\\$");
+
+  // W6. Runtime call site 1: 按楼维护穿搭
+  code = replaceOnce(
+    code,
+    new RegExp(`(?<pVar>[\\w$]+)=${esEsc}\\(\\)(?=,[\\w$]+=[\\w$]+\\(\\k<pVar>,${cfgEsc}\\.nai\\.comicReasoningByModel\\?\\.\\[[\\w$]+\\(\\k<pVar>,"standard"\\)\\]\\?\\?"follow"\\),[\\w$]+=\\{signal:[\\w$]+,trace:\\[[^\\]]+\\],source:"按楼维护穿搭 · 第 ")`),
+    (...args) => {
+      const { pVar } = args.at(-1);
+      return `${pVar}=__bbiWardrobeChannel()`;
+    },
+    "Use __bbiWardrobeChannel() in floor wardrobe maintenance",
+    "按楼维护穿搭"
+  );
+
+  // W7. Runtime call site 2: 按最近正文更新穿搭
+  code = replaceOnce(
+    code,
+    new RegExp(`(?<aVar>[\\w$]+)=${esEsc}\\(\\)(?=,[\\w$]+="按最近正文更新穿搭")`),
+    (...args) => {
+      const { aVar } = args.at(-1);
+      return `${aVar}=__bbiWardrobeChannel()`;
+    },
+    "Use __bbiWardrobeChannel() in manual wardrobe update",
+    "按最近正文更新穿搭"
+  );
+
+  // W8. Runtime call site 3: 流式配图 · 末段穿搭状态 inside tu()
+  code = replaceOnce(
+    code,
+    /async function (?<tuFn>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+),(?<n>[\w$]+),(?<s>[\w$]+),(?<i>[\w$]+)="流式配图",(?<o>[\w$]+)\)\{const (?<r>[\w$]+)=(?<su>[\w$]+)\(\k<e>\)\?"simple":"standard",(?<a>[\w$]+)=\k<e>\.profile\.mode!=="illustration"\?\k<e>\.promptEnvironment\.nai\.comicReasoningByModel\?\.\[(?<fo>[\w$]+)\(\k<e>\.channel,\k<r>\)\]\?\?"follow":"follow",(?<l>[\w$]+)=(?<Zl>[\w$]+)\(\k<e>\.channel,\k<a>\),(?<c>[\w$]+)=\[\k<e>\.context\.name2,\k<e>\.chatId,(?<nu>[\w$]+)\(\k<e>\)\];\k<e>\.channel\?await (?<Di>[\w$]+)\(\k<e>\.channel,\k<t>,\{trace:\k<c>,signal:\k<n>,source:\k<i>,validate:\k<s>,\.\.\.\k<o>\?\{stream:!0,onContent:\k<o>\}:\{\},\.\.\.\k<l>\?\{reasoningOverride:\k<l>\}:\{\}\}\):await (?<Ho>[\w$]+)\(\k<t>,\{trace:\k<c>,signal:\k<n>,source:\k<i>,validate:\k<s>\}\)\}/,
+    (...args) => {
+      const g = args.at(-1);
+      return `async function ${g.tuFn}(${g.e},${g.t},${g.n},${g.s},${g.i}="流式配图",${g.o}){const _ch=${g.i}==="流式配图 · 末段穿搭状态"&&${cfgVarName}.assignments?.wardrobe?__bbiWardrobeChannel():${g.e}.channel,${g.r}=${g.su}(${g.e})?"simple":"standard",${g.a}=${g.e}.profile.mode!=="illustration"?${g.e}.promptEnvironment.nai.comicReasoningByModel?.[${g.fo}(_ch,${g.r})]??"follow":"follow",${g.l}=${g.Zl}(_ch,${g.a}),${g.c}=[${g.e}.context.name2,${g.e}.chatId,${g.nu}(${g.e})];_ch?await ${g.Di}(_ch,${g.t},{trace:${g.c},signal:${g.n},source:${g.i},validate:${g.s},...${g.o}?{stream:!0,onContent:${g.o}}:{},...${g.l}?{reasoningOverride:${g.l}}:{}}):await ${g.Ho}(${g.t},{trace:${g.c},signal:${g.n},source:${g.i},validate:${g.s}})}`;
+    },
+    "Use __bbiWardrobeChannel() for streaming tail wardrobe analysis",
+    '="流式配图"'
+  );
+
+  // W9. Settings setup: computed bindings for wardrobe API channel selector
+  let dVarName = "";
+  let fVarName = "";
+  code = replaceOnce(
+    code,
+    /(?<dVar>[\w$]+)=(?<eeFn>[\w$]+)\(\{get:\(\)=>(?<cfg>[\w$]+)\.assignments\.tagGen,set:(?<zVar>[\w$]+)=>\k<cfg>\.assignments\.tagGen=\k<zVar>\}\),(?<fVar>[\w$]+)=\k<eeFn>\(\(\)=>\[(?:\{value:"",label:"跟随主 API"\}),\.\.\.\k<cfg>\.channels\.map\((?<z2>[\w$]+)=>\(\{value:\k<z2>\.id,label:\k<z2>\.name\|\|"未命名渠道"\}\)\)\]\)/,
+    (m, ...args) => {
+      const { dVar, eeFn, cfg, fVar } = args.at(-1);
+      dVarName = dVar;
+      fVarName = fVar;
+      return `${m},__bbiWardrobeApi=${eeFn}({get:()=>${cfg}.assignments.wardrobe??"",set:_z=>${cfg}.assignments.wardrobe=_z}),__bbiWardrobeApiOpts=${eeFn}(()=>[{value:"",label:"跟随生图副 API"},{value:"__main__",label:"跟随主 API"},...${cfg}.channels.map(_z=>({value:_z.id,label:_z.name||"未命名渠道"}))])`;
+    },
+    "Settings setup wardrobe API computed bindings",
+    ".assignments.tagGen,set:"
+  );
+
+  // W10. Settings UI: render 穿搭维护使用 selector under 副 API
+  const dEsc = dVarName.replace(/\$/g, "\\$");
+  const fEsc = fVarName.replace(/\$/g, "\\$");
+  code = replaceOnce(
+    code,
+    new RegExp(`(?<uFn>[\\w$]+)\\("div",(?<xD>[\\w$]+),\\[\\k<uFn>\\("div",(?<_D>[\\w$]+),\\[(?<SVar>[\\w$]+)\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=\\k<uFn>\\("span",\\{class:"bbi-field-label"\\},"生成 tag 使用",-1\\)\\),(?<DFn>[\\w$]+)\\((?<EtComp>[\\w$]+),\\{modelValue:${dEsc}\\.value,"onUpdate:modelValue":\\k<SVar>\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=(?<BVar>[\\w$]+)=>${dEsc}\\.value=\\k<BVar>\\),options:${fEsc}\\.value,"aria-label":"生成 tag 使用的 API 渠道"\\},null,8,\\["modelValue","options"\\]\\)\\]\\)\\]`),
+    (m, ...args) => {
+      const { uFn, xD, _D, DFn, EtComp } = args.at(-1);
+      return `${m},${uFn}("div",${xD},[${uFn}("div",${_D},[${uFn}("span",{class:"bbi-field-label"},"穿搭维护使用"),${DFn}(${EtComp},{modelValue:__bbiWardrobeApi.value,"onUpdate:modelValue":_v=>__bbiWardrobeApi.value=_v,options:__bbiWardrobeApiOpts.value,"aria-label":"穿搭维护使用的 API 渠道"},null,8,["modelValue","options"])])]),${uFn}("p",{class:"bbi-field-hint"},"用于按楼维护穿搭、流式末段穿搭分析和「按最近正文更新穿搭」。默认跟随「生成 tag 使用」；也可单独从副 API 列表中指定渠道或切换为跟随主 API。")`;
+    },
+    "Settings UI 穿搭维护使用 selector",
+    '"生成 tag 使用"'
+  );
+
+  // W11. NaiPanel UI: synced selector right below 漫画穿搭档案维护方式
+  code = replaceOnce(
+    code,
+    /(?<AeFn>[\w$]+)\((?<uFn>[\w$]+)\("select",\{id:"bbi-wardrobe-mode",class:"bbi-input","onUpdate:modelValue":(?<TVar>[\w$]+)\[\d+\]\|\|\(\k<TVar>\[\d+\]=(?<WVar>[\w$]+)=>(?<VFn>[\w$]+)\((?<cfg>[\w$]+)\)\.autoTag\.wardrobeMode=\k<WVar>\)\},\[\.\.\.\k<TVar>\[\d+\]\|\|\(\k<TVar>\[\d+\]=\[\k<uFn>\("option",\{value:"floor"\},"按楼维护（推荐）",-1\),\k<uFn>\("option",\{value:"classic"\},"即时维护（经典）",-1\)\]\)\],512\),\[\[(?<haFn>[\w$]+),\k<VFn>\(\k<cfg>\)\.autoTag\.wardrobeMode\]\]\)/,
+    (m, ...args) => {
+      const { AeFn, uFn, VFn, cfg, haFn } = args.at(-1);
+      return `${m},${uFn}("label",{class:"bbi-field-label",for:"bbi-wardrobe-api",style:"margin-top:8px;display:block"},"穿搭维护 API 渠道"),${AeFn}(${uFn}("select",{id:"bbi-wardrobe-api",class:"bbi-input","onUpdate:modelValue":_v=>${VFn}(${cfg}).assignments.wardrobe=_v},[${uFn}("option",{value:""},"跟随生图副 API"),${uFn}("option",{value:"__main__"},"跟随主 API"),...${VFn}(${cfg}).channels.map(_ch=>${uFn}("option",{key:_ch.id,value:_ch.id},_ch.name||"未命名渠道"))],512),[[${haFn},${VFn}(${cfg}).assignments.wardrobe??""]])`;
+    },
+    "NaiPanel UI 穿搭维护 API 渠道 selector",
+    'id:"bbi-wardrobe-mode"'
+  );
+
+  return code;
+}
+
 function main() {
   if (!fs.existsSync(JS_PATH)) {
     throw new Error(`dist/index.js not found at ${JS_PATH}`);
@@ -1690,6 +1837,7 @@ function main() {
   code = applyAiUseCoordsPatch(code);
   code = applyComicPageSpecPatch(code);
   code = applyComicGutterPriorityPatch(code);
+  code = applyWardrobeChannelPatch(code);
 
   // 14. Optional: redirect plugin's built-in update checker URL to this Fork
   if (FORK_REPO) {
@@ -1751,6 +1899,7 @@ function main() {
     ["Worldbook whitelist mode", code.includes("title:\"附加世界书内容\"") && code.includes("includedWorldNames") && !code.includes("title:\"排除世界书内容\"")],
     ["Easter Egg card menu button", code.includes("bbi-egg-regen") && code.includes("easterEggOnly") && code.includes("bbi_easter_egg")],
     ["AI default character position switch & comic coords", code.includes("aiUseCoords:!0") && code.includes("__bbiParseCenter") && code.includes("AI 默认角色位置") && code.includes("use_coords:_useCoords") && code.includes("【漫画分格角色坐标精准定位规范（AI默认角色位置已关闭）】") && code.includes("comicMode:!1,aiUseCoords:!0")],
+    ["Wardrobe maintenance independent secondary API channel", code.includes('assignments:{tagGen:"",wardrobe:""}') && code.includes("function __bbiWardrobeChannel()") && code.includes("穿搭维护使用") && code.includes('id:"bbi-wardrobe-api"')],
     ["Easter egg dedicated pass & small-panel rule", code.includes("comicEasterEgg:!1") && code.includes("\"彩蛋功能\"") && code.includes("【独立彩蛋图生成任务（插图模式") && code.includes("【小分格取景约束】")]
   ];
   for (const [name, ok] of assertions) {
