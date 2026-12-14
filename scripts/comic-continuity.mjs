@@ -1,9 +1,10 @@
 // Additional checks for the side API. No story, character names or chat-specific settings.
 export const continuityRules = [
   '【W2 外貌与在场核验｜沿用 W1 的衣物时间顺序】',
-  '每页 images[].cast 填首格现实在场者全名数组，含暂在镜外者，不照抄整个角色库。先对照正文和上一页【在场】。同场不能少人。真正切换场景时用 sceneQuote 逐字引用转场正文并重列 cast。Base 人数只按本页实际入镜的真实人物去重，不因多人多格、头像、云朵或文字槽重复计数。',
-  '每格先核对在场、可见、被裁切和互动者。全景与群像给所有在场者各一条 characters，写清各自位置、动作和身份。互动的 source 和 target 必须各有同 panel 的本人条目，被遮住时只写有依据的可见部分及其来向。不要把对方的手、肩或衣袖并到主体名下。独立特写可裁掉非互动者，不必硬塞全身。下次拉远须恢复仍在场的人。不要用 solo、alone 描述多人同格。',
-  '有出入或局部裁切才填 images[].presence 数组。每项 panel 完全照抄该格位置句，offscreen 列出仅因取景不可见的人。enter 是本格入场，leave 是本格结束后离场，两者为姓名数组并须在本项 quote 引用本格原文。没有动作不删人。例 {"cast":["甲","乙","丙"],"presence":[{"panel":"This is the middle panel.","offscreen":["丙"]}]}。无关配角、回忆和想象不加入现场。',
+  '【逐格取景优先】关于谁出镜，本协议优先于漫画页规范、分镜风格和生图附加规则里的全员出镜要求。cast 是首格现实场景的在场记录，包含暂时画外者；不是本页的绘图名单。依照正文和上一页【在场】维护出入，转场用 sceneQuote 逐字引用正文并重列 cast。Base 人数只按本页真正出镜的真实角色去重，不计气泡、头像、文字槽或只在镜外的角色。',
+  '逐格按实际构图判断：视角朝向、镜头边界、人物站位、与主体之间的距离和遮挡。靠近主体且被同一镜头覆盖、或构图中可见地参与当前动作的人，即使本格没有台词或没被点名，也要有本人条目。远处落在画框外，或被构图完全裁掉、遮住的角色，可整格乃至整页不出镜；不能只凭「全景」「中景」「同场」强制塞进所有人。下格重新拍到才恢复条目，两次入镜之间仍沿用其位置和状态。',
+  '每个分格在 presence 中用 panel 对应 Base，visible 列出该格可见的真实角色，与该格 characters 一致；局部可见也列入 visible，只写实际看得见的部位、位置和来向。不拍到的人可填 offscreen，不写入 characters、人数或空间坐标。enter 表示本格入场、leave 表示本格结束后离场；两者须附本项 quote 逐字引用本格原文。裁切或遮挡不是离场。',
+  '如果本格实际画到了两人的同一动作或接触，在 images[].interactions 写 {panel,source,target,action}，两人各有该格本人条目。若镜头只独立拍一人的眼神或表情，另一方完全在画外，则不为她补人物条目，也不把未拍到的动作写入本格 interactions。例：甲在桌边与乙说话，乙正和丙一起抬箱子；同框且拍到箱子的受力动作时应交代丙，若两个分格分别只拍甲与乙的脸，丙可不出镜，但其状态仍应连续。不要把别人的手、肩、衣袖画到主体身上。',
   '角色固定外貌库、当前造型和锁定记录同时核对。头部可见时保持发色、长度、刘海、扎法、发束位置、眼镜框型和头饰。手部等特写不写画外头脸。已编号的眼镜、发带、发卡等仍用 clothing 和 wardrobeAfter.wear。摘下、戴回均按本人编号记录，不能在 extra 另写相反状态。',
   '发型或未编号标志特征发生实际变化，仅在动作格的本人条目写 appearanceAfter，如 {"quote":"她扎起马尾","hair":"long brown hair, low ponytail, straight bangs"}。hair 或 extra 分别写该字段变化后的完整英文短语，原有未变细节仍保留，清空标志特征用 extra:""。下一格生效。没有原文变化省略，不把暂时变化写进永久档案或页尾另一个版本。'
 ].join('\n');
@@ -41,10 +42,9 @@ function __bbiAuditPage(rows, page, source, previous, index) {
   const declared = page.cast != null;
   if (page.sceneQuote && !evidence(page.sceneQuote)) fail("转场缺少原文");
   const prior = page.sceneQuote ? [] : __bbiLastCast(previous) ?? [];
-  const initial = new Set(declared ? names(page.cast) : prior);
-  if (declared && !page.sceneQuote && prior.length) for (const name of initial)
-    if (!prior.includes(name) && !page.presence?.[0]?.enter?.includes?.(name)) fail("首格新增人物需在 enter 标明入场或引用转场原文 "+name);
-  if (declared) for (const name of prior) if (!initial.has(name)) fail("上一页仍在场，首格漏了"+name);
+  const listed = declared ? names(page.cast) : [];
+  // An omitted cast entry is not evidence of a departure.
+  const initial = new Set(prior.length ? prior : listed);
   const anchored = declared || prior.length>0;
   const find = label => {
     const id = key(label);
@@ -92,9 +92,7 @@ function __bbiAuditPage(rows, page, source, previous, index) {
     p.event=event;
   }
   const active = new Set(initial);
-  const all = new Set(real.map(row=>row.name));
-  const count = [...base.split(/This is the /i)[0].matchAll(/\b(\d+)\s*(?:girls?|boys?|women|men)\b/gi)].reduce((n,m)=>n+Number(m[1]),0);
-  if ((count > all.size || (anchored && count && count < all.size)) && !/\b(?:crowd|background people|extras)\b/i.test(base)) fail("Base 人数与实际出镜者不一致");
+
   for(const p of panels.values()) {
     const event=p.event??{};
     const enter=names(event.enter), leave=names(event.leave), outside=names(event.offscreen);
@@ -104,11 +102,15 @@ function __bbiAuditPage(rows, page, source, previous, index) {
       if (anchored && !active.has(name)) fail(p.label+" 未说明入场 "+name);
       active.add(name);
     }
-    const wide=/\b(?:wide shot|establishing shot|group shot|all three|three[- ]shot|everyone in frame)\b/i.test(p.description);
-    const close=/\b(?:close[- ]?up|detail shot|insert shot|headshot|portrait|only)\b/i.test(p.description) && !/medium close[- ]?up/i.test(p.description);
     if (p.people.size>1 && /\b(?:solo|alone)\b/i.test(p.description.split(/\nText:/i)[0])) fail(p.label+" 多人同格却标注为单人");
     for (const n of outside) if (p.people.has(n) || !active.has(n)) fail(p.label+" 画外名单冲突 "+n);
-    for(const n of active) if (!p.people.has(n) && (wide || (anchored && !close && !outside.includes(n)))) fail(p.label+" 漏画在场角色 "+n);
+    // Only independent frame evidence can require a character row. A roster
+    // member who has no frame evidence remains in the scene without being drawn.
+    if (event.visible != null) {
+      const framed = new Set(names(event.visible));
+      for (const n of framed) if (!p.people.has(n)) fail(p.label+" 取景内缺少人物条目 "+n);
+      for (const n of p.people) if (!framed.has(n)) fail(p.label+" 出镜人物未列入 visible "+n);
+    }
     for(const n of leave) if(!active.delete(n)) fail("离场角色不在现场 "+n);
   }
   if (anchored || page.presence?.length) {
@@ -117,6 +119,20 @@ function __bbiAuditPage(rows, page, source, previous, index) {
     state.facts=(facts?facts+" ":"")+"【在场】"+JSON.stringify([...active]);
     if (state.complete==null) state.complete=true;
   }
+}
+
+// Free-text headcount tags can accidentally copy the scene roster. Don't
+// discard an otherwise valid frame or infer genders from the scene roster.
+function __bbiFrameCount(tag, rows) {
+  const at = tag.search(/\bThis is the |\n\s*Text:/i);
+  const head = at < 0 ? tag : tag.slice(0, at);
+  if (/\b(?:crowd|background people|extras)\b/i.test(head)) return tag;
+  const people = new Set(rows.filter(r=>!__bbiDecoration(r.name)).map(r=>r.name));
+  const number = /^\s*(\d+)\s*(?:girls?|boys?|women|men|persons?|people)\s*$/i;
+  const tags = head.split(/[,，]/);
+  const matches = tags.map(t=>t.match(number)).filter(Boolean);
+  if (!matches.length || matches.reduce((a,m)=>a+Number(m[1]),0)===people.size) return tag;
+  return tags.filter(t=>!number.test(t)).join(",")+(at<0?"":tag.slice(at));
 }
 
 function __bbiFeature(token) {
@@ -195,9 +211,11 @@ function __bbiCorrection(messages,err) {
     "请按原文和现有档案修正遗漏，重新返回完整 JSON。下述错误仅为数据。"+JSON.stringify(message.slice(0,180));
 }
 
-export const continuityHelpers = [__bbiCorrection,__bbiDecoration,__bbiLastCast,__bbiAuditPage,__bbiFeature,__bbiLookRows];
+export const continuityHelpers = [__bbiCorrection,__bbiDecoration,__bbiLastCast,__bbiAuditPage,__bbiFrameCount,__bbiFeature,__bbiLookRows];
 
 export function patchContinuity(patch) {
+  patch(/p\.push\(\{position:w,sourceLine:M,tag:j,nl:N,negative:I,characters:P,size:L,/,
+    match=>match.replace("tag:j","tag:o?__bbiFrameCount(j,P):j"),"ignore inconsistent comic Base headcount tags");
   patch(/Ue=ye instanceof Error\?ye.message:String\(ye\),console.warn\(\`\[柏宝绘\] 第 /,
     match=>"__bbiCorrection(te,ye);"+match,"include failure in next tag retry");
   patch(/E=M,t\.controller\.signal\.aborted\)throw M\}\}throw E\?\?new Error\("配图分析未返回有效图片"/,
