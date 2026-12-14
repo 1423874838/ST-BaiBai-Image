@@ -326,3 +326,105 @@ test("retry feedback contains the failing panel only once",()=>{
   assert.equal(messages[0].content.split("漏画在场角色").length,2);
   assert.ok(messages[0].content.startsWith("正文"));
 });
+
+function missingPerson(position) {
+  const page={...group(),position};
+  page.characters.pop();
+  page.presence=[{panel:panels[2],visible:trio}];
+  return page;
+}
+
+async function repairRun(images,respond,controller=new AbortController()) {
+  const requests=[];
+  let plan;
+  await api.__bbiPages(async (messages,validate)=>{
+    if(!messages.length)return validate(JSON.stringify({images,changes:[]}));
+    const issue=JSON.parse(messages[1].content);
+    requests.push(issue);
+    validate(await respond(issue));
+  },[],controller.signal,(raw,skip)=>{
+    plan=parse(raw,segments,images.length,images.length,undefined,{wardrobeMode:"floor"},skip);
+  },"test");
+  return {requests,plan};
+}
+
+test("repair sends only the failed page, keeps valid neighbors and ignores returned global changes",async()=>{
+  const first={...group(),tag:"first_unique, "+group().tag};
+  const last={...group(),position:"P2",tag:"last_unique, "+group().tag};
+  const fixed={...group(),position:"P2",tag:"fixed, "+group().tag};
+  const {requests,plan}=await repairRun([first,missingPerson("P2"),last],
+    ()=>JSON.stringify({images:[fixed],changes:[{name:"unwanted"}]}));
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].pageNumber,2);
+  assert.match(requests[0].problem,/缺少人物条目 叶/);
+  assert.deepEqual(requests[0].page,missingPerson("P2"));
+  assert.doesNotMatch(JSON.stringify(requests),/first_unique|last_unique/);
+  assert.equal(requests[0].source[0].id,"P2");
+  assert.equal(plan.changes.length,0);
+  assert.match(plan.images[0].tag,/first_unique/);
+  assert.match(plan.images[1].tag,/fixed/);
+  assert.match(plan.images[2].tag,/last_unique/);
+});
+
+test("failed recheck skips just one page even at minimum count and repairs the next independently",async()=>{
+  const {requests,plan}=await repairRun([missingPerson("P1"),group(),missingPerson("P2")],
+    issue=>JSON.stringify({images:[issue.pageNumber===1?{position:"P1",tag:"incomplete"}:{...group(),position:"P2"}]}));
+  assert.deepEqual(requests.map(i=>i.pageNumber),[1,3]);
+  assert.deepEqual(Array.from(plan.images,img=>img.position),["P1","P2"]);
+});
+
+test("network, invalid JSON, wrong position and extra pages cannot displace a valid page",async()=>{
+  for(const respond of [()=>{throw Error("offline")},()=>"bad json",()=>JSON.stringify({images:[group()]}),
+    ()=>JSON.stringify({images:[group(),group()]})]){
+    const {plan,requests}=await repairRun([group(),missingPerson("P2")],respond);
+    assert.equal(requests.length,1);
+    assert.equal(plan.images.length,1);
+    assert.equal(plan.images[0].position,"P1");
+  }
+});
+
+test("all failed pages stop the outer retry loop and abort stays an abort",async()=>{
+  await assert.rejects(repairRun([missingPerson("P1")],()=>"{}"),err=>err.bbiTerminal===true);
+  const controller=new AbortController();
+  await assert.rejects(repairRun([group(),missingPerson("P2")],()=>{controller.abort();return "{}"},controller),{name:"AbortError"});
+});
+
+test("progressive batch preserves started pages and keeps jobs after a bad marker",async()=>{
+  const saved={};
+  const mock=(name,value)=>{saved[name]=api[name];api[name]=value};
+  const jobs=[1,2,3].map(id=>({id,ordinal:id,controller:new AbortController(),createdAt:0}));
+  const groups=jobs.map(({id})=>({jobId:id,markerId:"M"+id,positions:["P"+id]}));
+  const target={segments:jobs.map(({id})=>({id:"P"+id,sourceLine:id,text:"小林笑了。"}))};
+  const batch={groups,target,owners:new Map(groups.map(g=>[g.positions[0],g.jobId])),
+    markerTargets:new Map(groups.map(g=>[g.markerId,{position:g.positions[0],positions:g.positions}]))};
+  const state={controller:new AbortController(),channel:{},profile:{mode:"comic-v2"},
+    options:{streamProgressivePages:true,wardrobeMode:"floor"},continuity:{confirmed:()=>[]},
+    core:{hasEarlierAnalysesPending:()=>false}};
+  const raw=JSON.stringify({changes:[],images:[{...group(),position:"M1"},missingPerson("M2"),{...group(),position:"M3"}]});
+  const started=[];
+  try {
+    for(const name of ["ft","su","Pt","ia"])mock(name,()=>false);
+    mock("st",()=>true);
+    mock("g1",()=>batch);
+    mock("K1",async()=>({messages:[]}));
+    mock("Jl",(_,plan)=>plan);
+    mock("Zd",(_,image)=>({image}));
+    mock("Kl",(_,job)=>started.push(job.id));
+    mock("ka",async()=>{});
+    for(const ok of [true,false]){
+      started.length=0;
+      mock("tu",async(_,messages,signal,validate,label,stream)=>{
+        if(!messages.length){stream(raw);validate(raw);return}
+        assert.deepEqual(started,[1]);
+        const issue=JSON.parse(messages[1].content);
+        assert.equal(issue.requiredPosition,"M2");
+        validate(JSON.stringify({images:[ok?{...group(),position:"M2"}:issue.page]}));
+      });
+      const result=await api.iO(state,jobs,()=>{});
+      assert.deepEqual(started,ok?[1,2,3]:[1,3]);
+      assert.equal(result[0].image.position,"P1");
+      assert.equal(!!result[1].bbiFailed,!ok);
+      assert.equal(result[2].image.position,"P3");
+    }
+  }finally{Object.assign(api,saved)}
+});
