@@ -4,8 +4,6 @@
  * 特点：所有压缩后的函数名、参数名、局部变量名均通过正则动态捕获，不写死任何混淆标识符。
  */
 
-import { patchPageRepair } from "./comic-page-repair.mjs";
-import { patchComicWardrobe } from "./comic-wardrobe.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -72,9 +70,9 @@ const DIALOGUE_THINKING_ADDENDUM = [
   ADULT_BUBBLE_ACTION_RULE
 ].join("\n");
 
-const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉、女角色胸部大小及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 先逐名核对插件当前造型和前格结算。\n   本张图包含角色的衣着为：（本人当前有效衣物编号和穿法）。「状态与衣着」仅按发生时间补充已证实的变化，禁止提前覆盖首格。人物状态仍沿用「态：...」，衣物按逐格穿搭协议引用（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐泡外对应角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n4. 【女角色胸部大小必复述与必填 tag】除上述内容外，每张图生成前还必须先输出当前场景内所有出场女角色的胸部大小，格式例如：\n   本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）\n   同时硬性规定：生成的图片 tag 中，每位女角色的 characters[].tag（或 V1 @character 段）必须显式加上与该罩杯/设定对应的英文胸部大小提示词（例如 A罩杯必须加上 A cup 或 flat chest / small breasts；B罩杯加 B cup / small breasts；C罩杯加 C cup / medium breasts；D罩杯及以上加 D cup / large breasts / huge breasts 等），严禁遗漏。\n（注：简单模式下若正文包含上述区块或出场女角色，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）" + "\n" + BUBBLE_STATE_SCOPE;
+const STATE_SPATIAL_REF_RULE = "【正文状态与空间分段捕捉、女角色胸部大小及生图前强制复述（必做）】\n正文会被多个 <details><summary>状态与衣着</summary>...</details> 及 <details><summary>角色空间状态</summary>...</details> 分割为不同文段，插件已自动按文段位置提取并附在正文末尾的「已捕获的正文状态与空间分段索引」中。\n每生成一张图（对应目标场景所在的 P 编号或 M 编号文段）前，必须先在 <thinking> 中严格执行以下复述，再输出该图的 JSON：\n1. 若目标场景文段存在对应的「状态与衣着」区块，必须先复述：\n   本张图包含角色的衣着为：（对应「状态与衣着」区块的完整 tag 内容）\n   随后在泡外对应人物的提示词（characters[].tag / wardrobe / outfitView 等）中直接使用其中「态：...」与「衣：...」的英文 tag 内容（黑白漫画模式下将具体色相词脱色为灰阶明暗词）。\n2. 若目标场景文段存在对应的「角色空间状态」区块，必须先复述：\n   本张图角色空间位置参考为：（对应「角色空间状态」区块的完整内容）\n   随后在紧接着生成的该图提示词（Base 布局、characters[].tag 姿态、interactions）中严格对齐泡外对应角色的「位置｜姿态｜朝向｜支点｜双手占用」，禁止违背或改写。\n3. 若目标场景文段同时处于某个「状态与衣着」区块与某个「角色空间状态」区块内，则必须同时复述上述两句，缺一不可。\n4. 【女角色胸部大小必复述与必填 tag】除上述内容外，每张图生成前还必须先输出当前场景内所有出场女角色的胸部大小，格式例如：\n   本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）\n   同时硬性规定：生成的图片 tag 中，每位女角色的 characters[].tag（或 V1 @character 段）必须显式加上与该罩杯/设定对应的英文胸部大小提示词（例如 A罩杯必须加上 A cup 或 flat chest / small breasts；B罩杯加 B cup / small breasts；C罩杯加 C cup / medium breasts；D罩杯及以上加 D cup / large breasts / huge breasts 等），严禁遗漏。\n（注：简单模式下若正文包含上述区块或出场女角色，允许且必须在 JSON 之前输出仅含上述复述句的简短 <thinking>...</thinking> 块。）" + "\n" + BUBBLE_STATE_SCOPE;
 
-const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：按当前造型与上一格已发生变化核对「本张图包含角色的衣着为：（本人有效编号和穿法）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」（二者同时存在则同时复述），并且必须输出当前场景内所有女角色的胸部大小（如「本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）」），随后按复述内容写泡外人物的衣着、空间姿态，并确保每位女角色的 tag 中都显式加上对应的英文胸部大小提示词（如 A cup / flat chest / small breasts / medium breasts / large breasts 等）。" + "\n" + BUBBLE_STATE_SCOPE;
+const STATE_SPATIAL_THINKING = "- 【每图必做复述】在写每张图 JSON 前，核对「已捕获的正文状态与空间分段索引」中该 P/M 文段对应的状态块：有「状态与衣着」则先复述「本张图包含角色的衣着为：（对应tag内容）」，有「角色空间状态」则先复述「本张图角色空间位置参考为：（对应内容）」（二者同时存在则同时复述），并且必须输出当前场景内所有女角色的胸部大小（如「本张图女角色胸部大小：（角色1：A罩杯，角色2：D罩杯）」），随后按复述内容写泡外人物的衣着、空间姿态，并确保每位女角色的 tag 中都显式加上对应的英文胸部大小提示词（如 A cup / flat chest / small breasts / medium breasts / large breasts 等）。" + "\n" + BUBBLE_STATE_SCOPE;
 
 const MONO_COLOR_RULE =
   "14. 色彩与光影(黑白漫画脱色):当前处于黑白漫画模式。禁止在 Base、characters[].tag 及衣着/道具描述中使用具体色相词(blue/brown/pink/red/green/yellow/purple/orange/gold/cyan/warm light/青/茶/粉/红/蓝/绿等一律改写为 dark/light/white/black/grey 等灰阶明暗词);Base 必须写 monochrome, greyscale, screentone, manga(严禁写 full color);自适应使用网点纸(screentone)、高对比明暗与清晰墨线;各格只写光源方向和明暗对比,不写环境色。";
@@ -1474,12 +1472,12 @@ function main() {
   const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
   if (typeof mf.version !== "string" || !mf.version.trim()) throw new Error("Missing upstream manifest version");
   const upstreamVersion = mf.version.trim();
-  mf.version = upstreamVersion + "-fix.5";
+  mf.version = upstreamVersion + "-fix";
   if (FORK_REPO) mf.homePage = `https://github.com/${FORK_REPO}`;
   const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
   const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
   if (!notes.includes(patchNote)) {
-    mf.release_notes = ["漫画逐页校验，问题页携带原始内容和报错单独回传修复，复检失败仅跳过该页。", "按逐格取景区分在场与出镜；保留可见互动与外貌连续性，不再因画外者或 Base 人数误拦截。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
+    mf.release_notes = [patchNote, ...notes];
   }
 
 
@@ -1516,8 +1514,7 @@ function main() {
     /function (?<lc>[\w$]+)\((?<e>[\w$]+),(?<t>[\w$]+),(?<n>[\w$]+)=""\)\{if\(\k<e>\.comicMode&&(?<sn>[\w$]+)\(\k<e>\.model\)\)\{const (?<v1>[\w$]+)=(?<ia>[\w$]+)\(\k<t>\),(?<v2>[\w$]+)=\/\^\\s\*\(\?:<image>\\s\*\)\?@\(\?:page\|position\)\\b\/i\.test\(\k<t>\),(?<v3>[\w$]+)=\k<v1>\?(?<qh>[\w$]+)\(\k<v1>\):\k<t>\.trim\(\)\.replace\(\/\^<image>\\s\*\/i,""\)\.replace\(\/\\s\*<\\\/image>\$\/i,""\);if\(\k<v2>&&!\k<v1>\)return (?<sm>[\w$]+)\(\k<v3>\);const (?<v4>[\w$]+)=(?<nc>[\w$]+)\(\k<v3>\)\.replace\(\/\\s\*\\n\+\\s\*\/g,", "\);return\[(?<xf>[\w$]+)\(\k<e>\),\k<v4>,(?<oc>[\w$]+)\(\k<e>\)\]\.filter\(Boolean\)\.join\(", "\)\}const (?<v5>[\w$]+)=\k<xf>\(\k<e>\),(?<v6>[\w$]+)=\k<oc>\(\k<e>\),(?<v7>[\w$]+)=\[\k<v5>,\k<t>\.trim\(\),\k<v6>\]\.filter\(Boolean\)\.join\(", "\);return (?<yr>[\w$]+)\(\k<e>\.model\)&&\k<n>\.trim\(\)\?`\$\{\k<v7>\}\. \$\{\k<n>\.trim\(\)\}`:\k<v7>\}/,
     (...args) => {
       const { lc, e, t, n, sn, ia, qh, sm, nc, xf, oc, yr } = args.at(-1);
-      // Namespace all injected locals so short upstream function names cannot be shadowed.
-      return `function ${lc}(${e},${t},${n}=""){if(${e}.comicMode&&${sn}(${e}.model)){const __bbiBaseParsed=${ia}(${t}),__bbiBaseLegacy=/^\\s*(?:<image>\\s*)?@(?:page|position)\\b/i.test(${t}),__bbiBaseContent=__bbiBaseParsed?${qh}(__bbiBaseParsed):${t}.trim().replace(/^<image>\\s*/i,"").replace(/\\s*<\\/image>$/i,""),__bbiBaseDialogue=${e}.comicDialogue!==!1,__bbiBaseMono=${e}.comicColorMode==="monochrome",__bbiBaseFormat=__bbiBaseValue=>__bbiBaseMono?["monochrome, greyscale, screentone",__bbiBaseValue.replace(/(?:^|,\\s*)full\\s+color(?=\\s*(?:,|$))/gi,"").replace(/^,\\s*|\\s*,$/g,"")].filter(Boolean).join(", "):__bbiBaseValue;if(__bbiBaseLegacy&&!__bbiBaseParsed)return __bbiBaseDialogue?__bbiBaseFormat(__bbiBaseContent):${sm}(__bbiBaseContent);if(__bbiBaseDialogue){const __bbiBaseNormalized=__bbiBaseContent.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),__bbiBaseOffset=__bbiBaseNormalized.search(/(?:^|\\n)Text:/i),__bbiBaseBody=__bbiBaseOffset>=0?__bbiBaseNormalized.slice(0,__bbiBaseOffset).trim():__bbiBaseNormalized.trim(),__bbiBaseText=__bbiBaseOffset>=0?__bbiBaseNormalized.slice(__bbiBaseOffset).replace(/^\\n+/,""):"",__bbiBaseVisual=__bbiBaseFormat(__bbiBaseBody.replace(/\\s*\\n+\\s*/g,", ")),__bbiBaseValue=[${xf}(${e}),__bbiBaseVisual,${oc}(${e})].filter(Boolean).join(", ");return __bbiBaseText?\`\${__bbiBaseValue}\\n\${__bbiBaseText}\`:__bbiBaseValue}const __bbiBaseVisual=__bbiBaseFormat(${nc}(__bbiBaseContent).replace(/\\s*\\n+\\s*/g,", "));return[${xf}(${e}),__bbiBaseVisual,${oc}(${e})].filter(Boolean).join(", ")}const __bbiBaseCombined=${xf}(${e}),__bbiBaseArtist=${oc}(${e}),__bbiBaseQuality=[__bbiBaseCombined,${t}.trim(),__bbiBaseArtist].filter(Boolean).join(", ");return ${yr}(${e}.model)&&${n}.trim()?\`\${__bbiBaseQuality}. \${${n}.trim()}\`:__bbiBaseQuality}`;
+      return `function ${lc}(${e},${t},${n}=""){if(${e}.comicMode&&${sn}(${e}.model)){const _a=${ia}(${t}),_r=/^\\s*(?:<image>\\s*)?@(?:page|position)\\b/i.test(${t}),_l=_a?${qh}(_a):${t}.trim().replace(/^<image>\\s*/i,"").replace(/\\s*<\\/image>$/i,""),_d=${e}.comicDialogue!==!1,_m=${e}.comicColorMode==="monochrome",_f=_v=>_m?["monochrome, greyscale, screentone",_v.replace(/(?:^|,\\s*)full\\s+color(?=\\s*(?:,|$))/gi,"").replace(/^,\\s*|\\s*,$/g,"")].filter(Boolean).join(", "):_v;if(_r&&!_a)return _d?_f(_l):${sm}(_l);if(_d){const _k=_l.replace(/\\r\\n?/g,\`\\n\`).replace(/,\\s*Text:/gi,\`\\nText:\`),_x=_k.search(/(?:^|\\n)Text:/i),_b=_x>=0?_k.slice(0,_x).trim():_k.trim(),_y=_x>=0?_k.slice(_x).replace(/^\\n+/,""):"",_u=_f(_b.replace(/\\s*\\n+\\s*/g,", ")),_v=[${xf}(${e}),_u,${oc}(${e})].filter(Boolean).join(", ");return _y?\`\${_v}\\n\${_y}\`:_v}const _u=_f(${nc}(_l).replace(/\\s*\\n+\\s*/g,", "));return[${xf}(${e}),_u,${oc}(${e})].filter(Boolean).join(", ")}const _i=${xf}(${e}),_s=${oc}(${e}),_o=[_i,${t}.trim(),_s].filter(Boolean).join(", ");return ${yr}(${e}.model)&&${n}.trim()?\`\${_o}. \${${n}.trim()}\`:_o}`;
     },
     "Lc comic dialogue + monochrome base prompt",
     "comicMode&&"
@@ -1713,8 +1710,6 @@ function main() {
   code = replaceOnce(code, /currentNotes:[\w$]+\[[\w$]+\]\?\?\[\](?=,latestNotes:)/,
     () => "currentNotes:" + JSON.stringify(mf.release_notes), "Use installed release notes in settings");
   code = code.replaceAll(`[柏宝绘] 已加载 v${upstreamVersion},`, `[柏宝绘] 已加载 v${mf.version},`);
-
-  code = patchPageRepair(patchComicWardrobe(code, replaceOnce));
 
   // 15. Syntax verification (ES Module compatible check via vm.Script)
   // Functions injected via toString() retain the patch script's checkout line endings.
