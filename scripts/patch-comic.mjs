@@ -1587,7 +1587,7 @@ export function applyWardrobeChannelPatch(code) {
   const fEsc = fVarName.replace(/\$/g, "\\$");
   code = replaceOnce(
     code,
-    new RegExp(`(?<uFn>[\\w$]+)\\("div",(?<xD>[\\w$]+),\\[\\k<uFn>\\("div",(?<_D>[\\w$]+),\\[(?<SVar>[\\w$]+)\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=\\k<uFn>\\("span",\\{class:"bbi-field-label"\\},"生成 tag 使用",-1\\)\\),(?<DFn>[\\w$]+)\\((?<EtComp>[\\w$]+),\\{modelValue:${dEsc}\\.value,"onUpdate:modelValue":\\k<SVar>\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=(?<BVar>[\\w$]+)=>${dEsc}\\.value=\\k<BVar>\\),options:${fEsc}\\.value,"aria-label":"生成 tag 使用的 API 渠道"\\},null,8,\\["modelValue","options"\\]\\)\\]\\)\\]`),
+    new RegExp(`(?<uFn>[\\w$]+)\\("div",(?<xD>[\\w$]+),\\[\\k<uFn>\\("div",(?<_D>[\\w$]+),\\[(?<SVar>[\\w$]+)\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=\\k<uFn>\\("span",\\{class:"bbi-field-label"\\},"生成 tag 使用",-1\\)\\),(?<DFn>[\\w$]+)\\((?<EtComp>[\\w$]+),\\{modelValue:${dEsc}\\.value,"onUpdate:modelValue":\\k<SVar>\\[\\d+\\]\\|\\|\\(\\k<SVar>\\[\\d+\\]=(?<BVar>[\\w$]+)=>${dEsc}\\.value=\\k<BVar>\\),options:${fEsc}\\.value,"aria-label":"生成 tag 使用的 API 渠道"\\},null,8,\\["modelValue","options"\\]\\)\\]\\)\\]\\)`),
     (m, ...args) => {
       const { uFn, xD, _D, DFn, EtComp } = args.at(-1);
       return `${m},${uFn}("div",${xD},[${uFn}("div",${_D},[${uFn}("span",{class:"bbi-field-label"},"穿搭维护使用"),${DFn}(${EtComp},{modelValue:__bbiWardrobeApi.value,"onUpdate:modelValue":_v=>__bbiWardrobeApi.value=_v,options:__bbiWardrobeApiOpts.value,"aria-label":"穿搭维护使用的 API 渠道"},null,8,["modelValue","options"])])]),${uFn}("p",{class:"bbi-field-hint"},"用于按楼维护穿搭、流式末段穿搭分析和「按最近正文更新穿搭」。默认跟随「生成 tag 使用」；也可单独从副 API 列表中指定渠道或切换为跟随主 API。")`;
