@@ -1,3 +1,4 @@
+import {continuityRules,continuityHelpers,patchContinuity} from "./comic-continuity.mjs";
 // Only inserted for comic requests. This also applies to saved user presets.
 export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜只管现实衣着，优先于其他衣着示例】
 先逐名核对插件的【角色固定外貌库】【当前造型】及锁定表。按角色全名和本人衣物编号读取 outfit、wear、locked。首图首格从该表开始，不能拿角色常服、状态摘要、示例、后文或旧图替换。确无记录且正文明确时才在本人条目用 wardrobeEdits 逐件 add 建首档并引用原文。未说明则留未知。显式空表与无记录有别。
@@ -7,7 +8,7 @@ export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜只管现�
 
 // Only use the order in Base. Do not use screen coordinates, character order or
 // a guessed grid. A costume in a memory bubble belongs to a different timeline.
-export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits) {
+export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits, previous, index) {
   const base = String(page.tag ?? page.prompt ?? "").toLowerCase();
   const cut = str => String(str ?? "").trim().toLowerCase().replace(/[。.!?]+$/, "");
   const key = row => cut(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]);
@@ -16,7 +17,7 @@ export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits) {
     const index = id ? base.indexOf(id) : -1;
     return index < 0 ? Infinity : index;
   };
-  const prop = name => /^(?:memory_scene|imagined_scene|imagination_scene|reaction_head|sfx|narration|offscreen|thought_scene|bubble_scene|chibi)_/i.test(name);
+  const prop = __bbiDecoration;
   const pending = new Map();
   const seen = new Set();
   const normalize = s => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -81,6 +82,7 @@ export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits) {
     changes[name] = {...changes[name], ...(wear && {wear}), ...(wardrobeEdits && {wardrobeEdits})};
   }
   page.visualState = {...state, changes};
+  __bbiAuditPage(rows,page,source,previous,index);
 }
 
 export function __bbiWithoutWardrobe(changes) {
@@ -98,7 +100,7 @@ export function __bbiWithoutWardrobe(changes) {
 export function __bbiCleanClothes(tag, isGarment) {
   const split = tag.search(/\n\s*Text:/i);
   const head = split < 0 ? tag : tag.slice(0, split);
-  return head.split(/[,，]/).filter(piece => !isGarment(piece.trim().replace(/^(?:wearing|wears)\s+/i, "")))
+  return head.split(/[,，]/).filter(piece => (__bbiFeature(piece) || !isGarment(piece.trim().replace(/^(?:wearing|wears)\s+/i, ""))))
     .join(",") + (split < 0 ? "" : tag.slice(split));
 }
 
@@ -109,12 +111,25 @@ export function __bbiVisibleClothes(row, chosen, known, resolve, wear, key) {
   const items = new Map();
   const hidden = row.clothingHidden === "occluded" || row.clothingVisible === false;
   if (hidden) return [];
+  const managed=new Set(known.map(x=>__bbiFeature(x.phrase)).filter(x=>x==="glasses" || x==="head"));
+  const noHead=/\b(?:hands?|feet|legs?|arms?|shoulders?) (?:only|close[- ]?up)|head out of frame|lower body|neck down|close[- ]?up (?:of|on) (?:the |her |his )?hands?\b/i.test(view+" "+row.tag);
+  const visibleHead=k=>!noHead && !(k==="glasses" && /from behind|back view|face hidden|rear view/i.test(view));
+  if(managed.size){
+    const [base,text=""]=row.tag.split(/(?=\n\s*Text:)/i,2);
+    row.tag=base.split(",").filter(x=>!managed.has(__bbiFeature(x))).join(",")+text;
+  }
   const add = id => {
     const text = resolve(id);
     if (!text || wear[key(text)]?.off) return;
+    const kind=__bbiFeature(text);
+    if(managed.has(kind) && !visibleHead(kind))return;
     items.set(id, {id});
   };
   for (const item of chosen ?? []) if (item.id) add(item.id);
+  for(const item of known) {
+    const kind=__bbiFeature(item.phrase);
+    if (managed.has(kind) && visibleHead(kind) && /headshot|face|portrait|body|medium|wide|head close|eye close/i.test(view)) add(item.id);
+  }
   const close = (/\b(?:close[- ]?up|headshot|face only|hands? only|detail shot)\b/i.test(view) && !/medium close[- ]?up/i.test(view)) ||
     /\b(?:face|hands?|eyes?) only\b/i.test(row.tag);
   const full = /\b(?:full body|wide shot)\b/i.test(view);
@@ -153,7 +168,7 @@ export function patchComicWardrobe(input, replaceOnce) {
   patch(/,m=v&&l\.nai\.comicAnalysisMode==="fast";r&&\(r=([\w$]+)\(r\)\);/,
     (_,strip) => ',m=v&&l.nai.comicAnalysisMode==="fast";if(v)n={...n,wardrobeMode:"classic"};r&&(r='+strip+'(r));', "request-local structured format");
   patch(/,Ke=me\?"只在visualState\.changes中记录[\s\S]{1,1100}?(?=,lt=\[r\?\.trim\(\),Ke,await b\])/,
-    () => ',Ke=v?'+JSON.stringify(wardrobeContract)+':""', "one state contract");
+    () => ',Ke=v?'+JSON.stringify(wardrobeContract+"\n"+continuityRules)+':""', "one state contract");
   patch(/return Te\.push\(\{role:"user",content:yt\}\),Te\}/,
     () => 'if(v)Te.push({role:"system",content:Ke});return Te.push({role:"user",content:yt}),Te}', "contract precedes story");
   patch(/lt=\[r\?\.trim\(\),Ke,await b\]/, () => 'lt=[r?.trim(),v&&!r?.includes("【当前造型】")?"【当前造型】{}":null,await b]', "explicit empty archive");
@@ -176,11 +191,11 @@ export function patchComicWardrobe(input, replaceOnce) {
   patch(/\.\.\.le\?\{visualState:le\}:\{\},\.\.\.o\?\.fastLook\?/,
     () => '...le?{visualState:le}:o?{visualState:{changes:{},facts:"",complete:false}}:{},...o?.fastLook?', "carry unchanged state without invented facts");
   patch(/l\.clothingHidden==="occluded"&&\(h\.clothingHidden="occluded"\);/,
-    match => match+'if(l.wardrobeAfter!=null)h.wardrobeAfter=l.wardrobeAfter;', "retain panel events through parsing");
+    match => match+'if(l.appearanceAfter!=null)h.appearanceAfter=l.appearanceAfter;if(l.wardrobeAfter!=null)h.wardrobeAfter=l.wardrobeAfter;', "retain panel events through parsing");
   patch(/s&&Array\.isArray\(l\.clothing\)&&l\.clothing\.length<=24/,
     () => 'Array.isArray(l.clothing)&&l.clothing.length<=24', "parse IDs in all comic modes");
   patch(/H=U&&U\.filter\(me=>me\.sourceLine<=M\),se=H&&/,
-    match => match.replace(",se=",',_wardrobe=H&&__bbiPanelWardrobe(P,E,H.filter(x=>g||!p.some(prev=>prev.sourceLine<M&&prev.sourceLine>=x.sourceLine)).map(x=>x.text).join("\\n"),'+wear+','+edits+'),se='), "advance per panel before native resolution");
+    match => match.replace(",se=",',_wardrobe=H&&__bbiPanelWardrobe(P,E,H.filter(x=>g||!p.some(prev=>prev.sourceLine<M&&prev.sourceLine>=x.sourceLine)).map(x=>x.text).join("\\n"),'+wear+','+edits+',p.at(-1)?.visualState?.facts??o.priorFacts,m),se='), "advance per panel before native resolution");
 
   // Resolve the incoming frame against the actual record. Never append guessed
   // tag clothes to a known outfit. Preserve native lock, cosplay and ID logic.
@@ -222,5 +237,6 @@ export function patchComicWardrobe(input, replaceOnce) {
     () => 'g=!r.replaceWardrobePoints&&E?.basis===o&&Array.isArray(E.points)?E.points.filter', "keep incremental checkpoints on continuation");
   patch(/副 AI 直接描写画面穿搭，正文结束后单独分析一次整楼，统一更新档案。/,
     () => "首格读取当前造型，逐格按正文变化更新。已确认的漫画末格优先，独立整楼分析只作无配图记录时的后备。", "settings explanation");
-  return [__bbiWithoutWardrobe, __bbiPanelWardrobe, __bbiCleanClothes, __bbiVisibleClothes].map(fn=>fn.toString()).join("\n") + "\n" + code;
+  patchContinuity(patch);
+  return [...continuityHelpers,__bbiWithoutWardrobe, __bbiPanelWardrobe, __bbiCleanClothes, __bbiVisibleClothes].map(fn=>fn.toString()).join("\n") + "\n" + code;
 }

@@ -205,3 +205,107 @@ for(const comicDialogue of [true,false]) for(const comicColorMode of ["color","m
     assert.equal(output.includes("full color"),comicColorMode==="color");
   });
 }
+
+const trio=["林","周","叶"];
+function group(){
+  return {
+    position:"P1", cast:[...trio],
+    tag:"comic, 2girls, 1boy, 3 panels, "+panels.map((p,i)=>p+(i===1?" Face close-up.":" Group shot.")).join(" "),
+    characters:panels.flatMap((panel,i)=>(i===1?["林"]:trio).map(name=>({panel,name,tag:"person, short blue hair, round glasses, yellow hairpin, smiling\nText: 好"}))),
+    visualState:{complete:true,facts:"三人在公园",changes:{}}
+  };
+}
+function readPage(images,priorFacts){
+  return parse(JSON.stringify({images,changes:[]}),segments,1,2,undefined,{fastLook:true,wardrobeMode:"floor",priorFacts});
+}
+function drawGroup(images,fields,wardrobe={},wear={},locks={}){
+  const result=readPage(images);
+  const entries=trio.map(name=>({name,source:"user",history:[],fields:fields[name]??{}}));
+  render(result,entries,undefined,new Set,wardrobe,true,true,{},true,wear,locks);
+  return result.images;
+}
+test("three distinct people survive a portrait cut and a return to the group",()=>{
+  const page=group();
+  const [img]=drawGroup([page],{林:{hair:"long brown hair, low ponytail",extra:"black glasses, red hairpin"}});
+  assert.deepEqual(Array.from(img.characters,c=>c.name),["林","周","叶","林","林","周","叶"]);
+  for(const c of img.characters.filter(c=>c.name==="林")){
+    assert.match(c.tag,/long brown hair, low ponytail/);
+    assert.match(c.tag,/black glasses/);
+    assert.match(c.tag,/red hairpin/);
+    assert.doesNotMatch(c.tag,/blue hair|round glasses|yellow hairpin/);
+    assert.ok(c.tag.endsWith("Text: 好"));
+  }
+  assert.match(img.visualState.facts,/【在场】/);
+});
+test("a missing person is rejected even with a decoration or a wrong Base count",()=>{
+  const page=group();
+  page.characters.pop();
+  page.characters.push({name:"reaction_head_1",panel:panels[2],tag:"small face"});
+  assert.throws(()=>readPage([page]),/漏画在场角色 叶/);
+  page.characters=page.characters.filter(c=>c.name!=="叶");
+  assert.throws(()=>readPage([page]),/人数/);
+});
+test("interaction needs both named people in that panel, even in a tight crop",()=>{
+  const p=group();
+  p.interactions=[{source:"林",target:"叶",panel:panels[1],action:"handshake"}];
+  assert.throws(()=>readPage([p]),/缺少人物条目 叶/);
+  p.characters.push({name:"叶",panel:panels[1],tag:"hands only"});
+  const [img]=drawGroup([p],{叶:{hair:"brown hair",extra:"silver glasses"}});
+  const hand=img.characters.find(c=>c.name==="叶"&&c.tag.includes("hands only"));
+  assert.match(hand.tag,/target#handshake/);
+  assert.doesNotMatch(hand.tag,/hair|glasses/);
+});
+test("same scene retains cast across responses, quoted departure updates roster",()=>{
+  const p=group(), q=group();
+  q.position="P2";q.cast.pop();q.characters=q.characters.filter(c=>c.name!=="叶");
+  q.tag=q.tag.replace("2girls","1girl");
+  const facts=readPage([p]).images[0].visualState.facts;
+  assert.throws(()=>readPage([q],facts),/上一页仍在场/);
+  assert.throws(()=>readPage([p,q]),/上一页仍在场/);
+  p.presence=[{panel:panels[2],leave:["叶"],quote:"叶离开公园"}];
+  assert.throws(()=>readPage([p,q]),/出入缺少原文/);
+  const story=[{...segments[0],text:"叶离开公园"},segments[1]];
+  const job=parse(JSON.stringify({images:[p,q],changes:[]}),story,1,2,undefined,{fastLook:true,wardrobeMode:"floor"});
+  assert.doesNotMatch(job.images[1].visualState.facts.split("【在场】").at(-1),/叶/);
+});
+test("hair event applies on next frame, including over page breaks, and respects lock",()=>{
+  const p=group(), q=group();q.position="P2";
+  const event={hair:"long brown hair, low ponytail",quote:"小林摘下围巾"};
+  p.characters[0].appearanceAfter=event;
+  const fields={林:{hair:"loose brown hair"}};
+  const imgs=drawGroup([p,q],fields);
+  assert.match(imgs[0].characters[0].tag,/loose brown hair/);
+  assert.match(imgs[0].characters[3].tag,/low ponytail/);
+  assert.match(imgs[1].characters[0].tag,/low ponytail/);
+  assert.equal(imgs[0].visualState.changes.林.hair,event.hair);
+  const [locked]=drawGroup([p],fields,{},{},{林:{hair:"braided brown hair"}});
+  assert.match(locked.characters[3].tag,/braided brown hair/);
+  assert.doesNotMatch(locked.characters[3].tag,/low ponytail/);
+  assert.equal(locked.visualState.changes.林?.hair,undefined);
+  event.quote="不存在的句子";
+  assert.throws(()=>readPage([p]),/外貌改变缺少/);
+});
+test("numbered glasses and headwear survive a close-up, removed items stay off",()=>{
+  const p=group();
+  const [img]=drawGroup([p],{林:{extra:"round glasses, yellow hairpin"}},{林:"silver glasses; red hairpin"},{林:{"silver glasses":{id:"w1",off:true},"red hairpin":{id:"w2"}}});
+  const c=img.characters[3];
+  assert.doesNotMatch(c.tag,/glasses|yellow hairpin/);
+  assert.match(c.tag,/red hairpin/);
+});
+test("page-end guesses cannot reset a W2 profile, and extra removal takes effect after the action",()=>{
+  const p=group();
+  p.visualState.changes={林:{hair:"pink hair",extra:"brown glasses"}};
+  p.characters[0].appearanceAfter={quote:"小林摘下围巾",extra:"red hairpin"};
+  const [img]=drawGroup([p],{林:{hair:"black hair",extra:"red hairpin, black glasses"}});
+  assert.match(img.characters[0].tag,/black glasses/);
+  assert.doesNotMatch(img.characters[3].tag,/glasses/);
+  assert.match(img.characters[3].tag,/red hairpin/);
+  assert.equal(img.visualState.changes.林.extra,"red hairpin");
+  assert.equal(img.visualState.changes.林.hair,undefined);
+});
+test("retry feedback contains the failing panel only once",()=>{
+  const messages=[{role:"user",content:"正文"}];
+  for(let i=0;i<2;i++)api.__bbiCorrection(messages,new Error("漫画第1页 · 漏画在场角色 叶"));
+  assert.equal(messages[0].content.split("漏画在场角色").length,2);
+  assert.ok(messages[0].content.startsWith("正文"));
+});
