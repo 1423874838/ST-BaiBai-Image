@@ -4,6 +4,7 @@
  * 特点：所有压缩后的函数名、参数名、局部变量名均通过正则动态捕获，不写死任何混淆标识符。
  */
 
+import { patchPageRepair } from "./comic-page-repair.mjs";
 import { patchComicWardrobe } from "./comic-wardrobe.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -1473,12 +1474,12 @@ function main() {
   const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
   if (typeof mf.version !== "string" || !mf.version.trim()) throw new Error("Missing upstream manifest version");
   const upstreamVersion = mf.version.trim();
-  mf.version = upstreamVersion + "-fix.4";
+  mf.version = upstreamVersion + "-fix.5";
   if (FORK_REPO) mf.homePage = `https://github.com/${FORK_REPO}`;
   const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
   const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
   if (!notes.includes(patchNote)) {
-    mf.release_notes = ["按逐格取景区分在场与出镜；保留可见互动与外貌连续性，不再因画外者或 Base 人数误拦截。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
+    mf.release_notes = ["漫画逐页校验，问题页携带原始内容和报错单独回传修复，复检失败仅跳过该页。", "按逐格取景区分在场与出镜；保留可见互动与外貌连续性，不再因画外者或 Base 人数误拦截。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
   }
 
 
@@ -1713,7 +1714,7 @@ function main() {
     () => "currentNotes:" + JSON.stringify(mf.release_notes), "Use installed release notes in settings");
   code = code.replaceAll(`[柏宝绘] 已加载 v${upstreamVersion},`, `[柏宝绘] 已加载 v${mf.version},`);
 
-  code = patchComicWardrobe(code, replaceOnce);
+  code = patchPageRepair(patchComicWardrobe(code, replaceOnce));
 
   // 15. Syntax verification (ES Module compatible check via vm.Script)
   // Functions injected via toString() retain the patch script's checkout line endings.
