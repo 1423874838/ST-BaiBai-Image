@@ -1,0 +1,207 @@
+// Run from the repository root against the built extension:
+// node --test scripts/comic-wardrobe.test.mjs
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {readFileSync} from "node:fs";
+
+const source = readFileSync("dist/index.js","utf8").replaceAll("import.meta", '({url:"https://example.invalid/index.js"})');
+const api = vm.createContext({
+  $:()=>{}, window:{}, navigator:{userAgent:"node"}, console, URL, structuredClone,
+  AbortController, TextEncoder, TextDecoder, Uint8Array, Blob, crypto, performance,
+  setTimeout:()=>0, clearTimeout:()=>{}
+});
+new vm.Script(source).runInContext(api);
+// Discover the minified entry points by stable protocol strings.
+const fn = start => {
+  const at = source.indexOf(start);
+  assert.ok(at >= 0, start);
+  return api[source.slice(source.lastIndexOf("function ",at),at+80).match(/^function ([\w$]+)/)[1]];
+};
+const parse = fn("AI 返回的 JSON 缺少 images 数组");
+const render = fn("m.hasTimedAt(I.sourceLine)||b===I.sourceLine");
+const serialize = fn("outfit 为款式，wear 为状态");
+const points = fn("a=c=>c.stateSourceLine??c.sourceLine");
+const serializeRoles = fn("a=o;return Object.fromEntries(a.map(l=>[l,{...s[l],outfit:");
+const assemble = fn('m=v&&l.nai.comicAnalysisMode==="fast";if(v)');
+const archive = fn("if(f&&_saved)return true");
+const read = fn("includeLocks===!1?void 0:c,f=");
+const segments = [{id:"P1",text:"小林摘下围巾。小周系上领带。她卷起袖口。",sourceLine:0},
+  {id:"P2",text:"她重新戴上围巾。小周笑了。",sourceLine:1}];
+const current = {"小林":{outfit:"red scarf; blue shirt; black jeans",wear:{
+  "red scarf":{id:"w1"},"blue shirt":{id:"w2",state:"buttoned",locked:true},"black jeans":{id:"w3"}}},
+  "小周":{outfit:"brown coat; gray tie",wear:{"brown coat":{id:"w1"},"gray tie":{id:"w2",off:true}}}};
+const panels = ["This is the upper right panel.","This is the upper left panel.","This is the bottom panel."];
+function pages() {
+  const images = segments.map(s=>({position:s.id,tag:"comic, 3 panels, "+panels.map((p,i)=>p+(i===1?" Face close-up.":" Full body.")).join(" "),
+    characters:panels.map((panel,i)=>({name:"小林",panel,tag:"girl, "+(i===1?"face only":"full body, white dress")+"\nText: 你好",
+      clothing:i===1?[]:[{id:"w1"},{id:"w2"},{id:"w3"}]})),
+    visualState:{complete:true,facts:"小林在窗边。",changes:{}}}));
+  images[0].characters[0].wardrobeAfter={quote:"摘下围巾",wear:{w1:{off:true}}};
+  images[0].characters[2].wardrobeAfter={quote:"卷起袖口",wear:{w2:{state:"rolled sleeves"}}};
+  images[1].characters[2].wardrobeAfter={quote:"重新戴上围巾",wear:{w1:{off:false}}};
+  return images;
+}
+function plan(images=pages(),mode="floor",extra={},locks={},fastLook=true,story=segments) {
+  const job=parse(JSON.stringify({images,changes:[], ...extra}),story,1,2,undefined,{fastLook,wardrobeMode:mode});
+  const field=k=>Object.fromEntries(Object.entries(current).map(([n,r])=>[n,r[k]]));
+  render(job,[],undefined,new Set,field("outfit"),true,true,locks,true,field("wear"),{});
+  return job;
+}
+for (const mode of ["floor","classic"]) test(mode+" starts from the archive and changes only after a panel",()=>{
+  const images=pages();
+  images[0].characters[0].wear={w2:{off:true}};
+  images[0].characters[0].clothing[1].state="wrong";
+  images[0].characters.reverse();
+  const job=plan(images,mode);
+  const tags=job.images.flatMap(p=>p.characters.map(c=>c.tag));
+  assert.match(tags[0],/red scarf, blue shirt buttoned, black jeans\nText: 你好/);
+  assert.doesNotMatch(tags.join(" "),/white dress|wrong|wardrobeAfter|wardrobeSeed/);
+  assert.doesNotMatch(tags[1],/scarf|shirt|jeans/);
+  assert.doesNotMatch(tags.slice(2).join(" "),/scarf/);
+  assert.match(tags[2],/shirt buttoned/);
+  assert.match(tags[3],/shirt rolled sleeves/);
+  assert.equal(job.images[1].visualState.changes["小林"].wear["red scarf"].off,false);
+});
+test("IDs are local to each role, a hidden frame is not an outfit edit",()=>{
+  const images=pages();
+  images[0].characters[1].clothingHidden="occluded";
+  images[0].characters.push({name:"小周",panel:panels[0],tag:"full body",clothing:["w1","w2"],wardrobeAfter:{quote:"系上领带",wear:{w2:{off:false}}}});
+  images[0].characters.push({name:"小周",panel:panels[2],tag:"full body",clothing:["w1","w2"]});
+  const result=plan(images).images[0];
+  const tags=result.characters.filter(c=>c.name==="小周").map(c=>c.tag);
+  assert.match(tags[0],/brown coat/);
+  assert.doesNotMatch(tags[0],/tie|red scarf/);
+  assert.match(tags[1],/gray tie/);
+  assert.equal(result.visualState.changes["小周"].wear["gray tie"].off,false);
+});
+test("the last event wins over duplicate predictions and a cropped last view",()=>{
+  const images=pages();
+  const last=images[1];
+  last.characters[2].clothingHidden="occluded";
+  last.visualState.changes={"小林":{hair:"ponytail",wear:{w1:{off:true}},outfit:"white dress"}};
+  const job=plan(images,"floor",{visualState:{complete:true,facts:"end",changes:{"小林":{outfit:"white dress"}}}});
+  const lastChanges=job.images[1].visualState.changes["小林"];
+  assert.equal(lastChanges.wear["red scarf"].off,false);
+  assert.equal(lastChanges.hair,"ponytail");
+  assert.equal(job.visualState?.changes?.["小林"]?.outfit,undefined);
+  assert.doesNotMatch(job.images[1].characters[2].tag,/scarf|jeans|shirt/);
+});
+test("same paragraph pages cannot reset sleeves",()=>{
+  const images=pages();
+  images[1].position="P1";
+  delete images[1].characters[2].wardrobeAfter;
+  assert.match(plan(images).images[1].characters[0].tag,/shirt rolled sleeves/);
+});
+test("quote must occur in available source and never in a future page",()=>{
+  const images=pages();
+  images[0].characters[0].wardrobeAfter.quote="她重新戴上围巾";
+  assert.throws(()=>plan(images),/quote/);
+});
+test("a new garment enters only after a quoted change and cannot replace a locked design",()=>{
+  const images=pages();
+  images[0].characters[0].wardrobeAfter={quote:"换了白衬衫",wardrobeEdits:{new1:{kind:"replace",from:["w2"],text:"white shirt",slot:"上装"}}};
+  images[0].characters[1].clothing=[];
+  const tags=plan(images,"floor",{}, {},true,[{...segments[0],text:"小林换了白衬衫。她卷起袖口。"},segments[1]]).images[0].characters.map(c=>c.tag);
+  assert.doesNotMatch(tags.join(" "),/white shirt/);
+  assert.match(tags[2],/blue shirt/);
+  images[0].characters[0].wardrobeAfter={quote:"换上绿围巾",wardrobeEdits:{new1:{kind:"replace",from:["w1"],text:"green scarf",slot:"颈饰"}}};
+  delete images[1].characters[2].wardrobeAfter;
+  const job=plan(images,"floor",{}, {},true,[{...segments[0],text:"小林换上绿围巾。她卷起袖口。"},segments[1]]);
+  assert.match(job.images[0].characters[0].tag,/red scarf/);
+  assert.match(job.images[0].characters[2].tag,/green scarf/);
+  assert.match(job.images[1].characters[0].tag,/green scarf/);
+});
+test("no event, invalid visible IDs, scene slots and a role lock cannot change the register",()=>{
+  const images=pages().slice(0,1);
+  for(const c of images[0].characters){delete c.wardrobeAfter;c.clothing=[{id:"wbad"}];}
+  images[0].characters.push({name:"memory_scene_1",panel:panels[1],tag:"blue coat",wardrobeAfter:{quote:"unknown",wear:{w1:{off:true}}}});
+  const job=plan(images,"floor",{},{"小林":current["小林"].outfit},false);
+  assert.match(job.images[0].characters[0].tag,/red scarf/);
+  assert.match(job.images[0].characters.at(-1).tag,/blue shirt buttoned/);
+  assert.match(job.images[0].characters.at(-1).tag,/black jeans/);
+  assert.equal(job.images[0].visualState.changes.memory_scene_1,undefined);
+});
+test("no image keeps the fallback protocol, illustration tags stay untouched",()=>{
+  const response={images:[],changes:[],visualState:{facts:"done",complete:true,changes:{"小林":{wear:{w1:{off:true}}}}}};
+  const job=parse(JSON.stringify(response),segments,0,1,undefined,{fastLook:true,wardrobeMode:"floor"});
+  assert.equal(job.visualState.changes["小林"].wear.w1.off,true);
+  const ill=parse(JSON.stringify({images:[{position:"P1",tag:"white dress",characters:[]}],changes:[]}),segments,0,1);
+  assert.equal(ill.images[0].tag,"white dress");
+  assert.equal(ill.images[0].wardrobePage,undefined);
+});
+test("the actual sub-API prompt contains all roles, locks, current IDs, and no direct-tag floor bypass",async()=>{
+  const options=vm.runInContext("_.autoTag",api);
+  const settings=vm.runInContext("_",api);
+  settings.defaultBackend="nai";
+  settings.nai.model="nai-diffusion-5";settings.nai.comicMode=true;
+  const profile={naiCharPrompts:true,nl:false,lockedSize:"portrait"};
+  const cfg={backend:"nai",nai:{...settings.nai,comicAnalysisMode:"fast"},profile};
+  const mock={name1:"You", name2:"Novel",chat:[{name:"Novel",mes:segments[0].text}]};
+  api.window.SillyTavern={getContext:()=>mock};
+  const list=serialize({changes:serializeRoles(current,[],"小林")},true);
+  assert.match(list,/小周/);
+  assert.match(list,/"locked":\["w2"\]/);
+  assert.match(serialize({changes:{A:{outfit:""}}},true),/"outfit":\{\}/);
+  for(const mode of ["select-scenes","fixed-markers"]){
+    const msgs=await assemble(mock,0,options,null,{segments,promptText:"正文"},"【角色固定外貌库】小林",list,profile,cfg,mode);
+    const combined=msgs.map(m=>m.content).join("\n");
+    assert.match(combined,/逐格穿搭协议 W1/);
+    assert.match(combined,/wardrobeAfter/);
+    assert.doesNotMatch(combined,/衣着直接写入每格|穿搭已由独立任务维护|无需返回衣物编号/);
+    assert.ok(msgs.at(-1).content.includes(list));
+  }
+  assert.equal(options.wardrobeMode,"floor");
+});
+test("round trip through real floor checkpoints, including late and early fallback",async()=>{
+  api.document={querySelector:()=>null};
+  const body=segments.map(s=>s.text).join("\n");
+  const message={name:"Novel",mes:body};
+  const mock={chat:[message],chatMetadata:{},saveChat:async()=>{},getCurrentChatId:()=>"test"};
+  api.window.SillyTavern={getContext:()=>mock};
+  const basis=read(mock.chat,0,[]).basis;
+  const data=points(body,[],plan().images);
+  const fallback={point:{...data.at(-1),changes:{"小林":{outfit:"wrong coat"}}},signal:new AbortController().signal};
+  const save=(p,job)=>archive(0,"test",message,null,[],basis,p,undefined,undefined,undefined,undefined,job);
+  for(const late of [false,true]){
+    delete message.extra;
+    if(!late)assert.ok(await save([],fallback));
+    assert.ok(await save(data));
+    if(late)assert.ok(await save([],fallback));
+    const record=read(mock.chat,1,[]).changes["小林"];
+    assert.equal(record.outfit,undefined);
+    assert.equal(record.wear["red scarf"].off,false);
+    assert.equal(record.wear["blue shirt"].state,"rolled sleeves");
+  }
+});
+test("cannot reuse an earlier page as evidence for an event",()=>{
+  const images=pages();
+  images[1].characters[2].wardrobeAfter={quote:"摘下围巾",wear:{w1:{off:true}}};
+  assert.throws(()=>plan(images),/quote/);
+});
+test("a first confirmed garment is registered and inherited across a cut",()=>{
+  const images=pages();
+  images[0].characters.push({name:"小陈",tag:"full body",panel:panels[0],
+    wardrobeEdits:{new1:{kind:"add",slot:"外搭",text:"navy coat",quote:"小陈穿着深蓝大衣"}},clothing:["new1"]});
+  images[1].characters.push({name:"小陈",tag:"full body",panel:panels[0],clothing:["new1"]});
+  const job=plan(images,"classic",{},{},true,[{...segments[0],text:"小陈穿着深蓝大衣。"+segments[0].text},segments[1]]);
+  for(const page of job.images)
+    assert.match(page.characters.find(c=>c.name==="小陈").tag,/navy coat/);
+  assert.match(job.images[0].visualState.changes["小陈"].outfit,/navy coat/);
+});
+
+const buildBase = fn('__bbiBaseDialogue=');
+for(const comicDialogue of [true,false]) for(const comicColorMode of ["color","monochrome"]){
+  test("comic base calls quality builder, dialogue="+comicDialogue+", "+comicColorMode,()=>{
+    const output=buildBase({model:"nai-diffusion-5",comicMode:true,comicDialogue,comicColorMode,
+      qualityTags:"high quality, no text",activeArtistId:"demo",
+      artistPresets:[{id:"demo",prompt:"test style",quality:""}]},
+      "comic, full color, park, Text: 早安");
+    assert.match(output,/test style, /);
+    assert.match(output,/high quality/);
+    assert.equal(output.includes("no text"),!comicDialogue);
+    assert.equal(output.includes("\nText: 早安"),comicDialogue);
+    assert.equal(output.includes("monochrome"),comicColorMode==="monochrome");
+    assert.equal(output.includes("full color"),comicColorMode==="color");
+  });
+}
