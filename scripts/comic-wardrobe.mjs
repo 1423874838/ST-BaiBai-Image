@@ -1,9 +1,13 @@
 // Only inserted for comic requests. This also applies to saved user presets.
-export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜只管现实衣着，优先于其他衣着示例】
+export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜同步维护现实穿搭、位置和动作，优先于其他衣着示例】
 先逐名核对插件的【角色固定外貌库】【当前造型】及锁定表。按角色全名和本人衣物编号读取 outfit、wear、locked。首图首格从该表开始，不能拿角色常服、状态摘要、示例、后文或旧图替换。确无记录且正文明确时才在本人条目用 wardrobeEdits 逐件 add 建首档并引用原文。未说明则留未知。显式空表与无记录有别。
 按已确定的读序排列 Base 的位置句和 characters，同一格共用完全相同的 panel。先按本格入口状态选择镜头内仍穿着的衣物，clothing 用 [{"id":"本人衣物编号"}]，不要在 tag 重复或另拟款式。无入镜衣物填 []，完全遮挡加 clothingHidden:"occluded"。特写、出画、回忆、想象和翻页不改变现实穿搭。泡内人物与装饰槽不参与存档。
 每格只结算本格正文已发生的变化。仅在动作所属格本人条目加 wardrobeAfter，quote 只复制本段中连续的原文短句（不超过450字，保留原标点，不改写、不拼接、不额外加引号），找不到原文依据时省略整个 wardrobeAfter，wear 以本人编号为键。例 {"wardrobeAfter":{"quote":"她摘下围巾","wear":{"w1":{"off":true}}}}，w1 换成实际编号。穿回 off:false，穿法改变用 state 写仍有效的完整状态，恢复用 state:null。新增、替换、修订、永久移除在 wardrobeAfter.wardrobeEdits 按原协议写，new 编号同批同人不重复。没有变化就省略 wardrobeAfter。已有档案不得在格首另发 wear、wardrobe 或换装。
-下一格只承接上一格结算后的全量状态，未变项逐件保留。上一页末格同样先结算再交给下一页首格。人物再次入镜从其最近状态继续。末格即使是特写也要结算真实变化。每页仍填 visualState 的事实及其他变化，插件会合并穿搭，不在页尾或顶层另写第二份穿搭。输出前逐格比对本人编号、穿法、状态、归属及事件顺序。保留原有发型、妆容等非衣着变化字段。检查过程不写入图片。`;
+下一格只承接上一格结算后的全量状态，未变项逐件保留。上一页末格同样先结算再交给下一页首格。人物再次入镜从其最近状态继续。末格即使是特写也要结算真实变化。每页仍填 visualState 的事实及其他变化，插件会合并穿搭，不在页尾或顶层另写第二份穿搭。输出前逐格比对本人编号、穿法、状态、归属及事件顺序。保留原有发型、妆容等非衣着变化字段。检查过程不写入图片。
+【逐格位置与动作｜和穿搭同步，所有漫画页必填】
+每个 images[i] 增加 scenePanels 数组，按 Base 阅读顺序每格一项。panel 与 characters 的位置句完全一致。首格读最新【末格站位与动作】及正文，逐人写全在场者（含画外）的位置、朝向、姿势和当前动作。每页首格重列全员，后格沿用未变项，只写变化。按真实场景的固定参照物描述，反打或裁切不改变实际站位。正文新动作、移位和结束优先，动作完成写结果姿势或 action:null，禁止把瞬间动作重复到后格。
+例 "scenePanels":[{"panel":"This is the top panel.","people":{"甲":{"position":"by the door","at":[0.2,0.5],"action":"standing, waving"},"乙":{"position":"at the table","at":[0.7,0.5],"action":"seated, reading"}},"pairs":[["甲","乙","to the left of"]]}]。键用角色全名，position、action 和关系用简短英文绘图词。位置明确时另填 at:[左右,纵深]，0到1从场景左到右、从前到后，使用固定场景坐标，不随镜头反转，勿用画布 center 代替。多人在场必须逐对记录相对位置，三人三对，N人共N×(N−1)/2对，每对只写一个方向，按 A 关系 B 读取，含前后左右、远近、朝向或接触。移动者写 moved:true 并更新涉及他的每一对，其他对沿用。末格记录中第四项为 true 表示仅有位置参照，须按正文补足关系，不可凭空确定左右。
+暂时出画仍在场，禁止为了补全记录强行画人。真实离场用 leave:["全名"]，切换地点或跳时用 reset:true 再列全员。回忆、想象、装饰格用 nonReality:true，禁止覆盖现实。Base、人物 tag、互动与镜头内可见的动作及空间关系一致，近景只写看得见的部分。每页 visualState.complete 和 facts 仍按原规则填写。`;
 
 // Only use the order in Base. Do not use screen coordinates, character order or
 // a guessed grid. A costume in a memory bubble belongs to a different timeline.
@@ -144,6 +148,124 @@ export function __bbiVisibleClothes(row, chosen, known, resolve, wear, key) {
   return [...items.values()];
 }
 
+// Keep this local to one response. A new batch receives the last confirmed
+// snapshot through the native facts prompt, never through shared global state.
+export function __bbiPanelScene(rows, page, previous) {
+  const clean = x => typeof x === "string" && x.length <= 150 && !/[<>\r\n{}\[\]]|::|Text:/i.test(x) ? x.trim() : "";
+  const label = x => clean(x).toLowerCase().replace(/[。.!?]+$/, "");
+  const real = x => x && !/^(?:memory_scene|imagined_scene|imagination_scene|reaction_head|sfx|narration|offscreen|thought_scene|bubble_scene|chibi)_/i.test(x);
+  const base = String(page.tag ?? page.prompt ?? "").toLowerCase();
+  const list = x => Array.isArray(x) ? x : [];
+  const frames = list(page.scenePanels).slice(0,64).filter(f => f && typeof f === "object");
+  if (!frames.length) {
+    __bbiSceneFacts(page.visualState,previous);
+    return previous;
+  }
+  page.sceneTimeline = [];
+  const offset = f => {
+    const id = label(f.panel);
+    const i = id ? base.indexOf(id) : -1;
+    return i < 0 ? Infinity : i;
+  };
+  frames.sort((a,b) => offset(a)-offset(b));
+  const people = new Map(Object.entries(previous?.people ?? {}));
+  const pairs = new Map();
+  const pairId = (a,b) => JSON.stringify([a,b].sort());
+  for (const pair of previous?.pairs ?? []) pairs.set(pairId(pair[0],pair[1]),pair);
+  const forget = name => {
+    for (const [id,[a,b]] of pairs) if (a===name || b===name) pairs.delete(id);
+  };
+  let changed = false;
+  for (const frame of frames) {
+    if (frame.nonReality === true) continue;
+    const key = label(frame.panel);
+    const visible = rows.filter(row => real(row.name) &&
+      (key ? label(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]) === key :
+        frames.length === 1 && /\b1 panel\b/i.test(base)));
+    if (frame.reset === true) { people.clear(); pairs.clear(); changed = true; }
+    for (const name of list(frame.leave)) {
+      if (people.delete(name)) { forget(name); changed = true; }
+    }
+    const entries = frame.people && typeof frame.people === "object" && !Array.isArray(frame.people) ? frame.people : {};
+    const participants = new Map(Object.entries(entries));
+    for (const row of visible) if (!list(frame.leave).includes(row.name) && !participants.has(row.name) && !people.has(row.name)) participants.set(row.name,{});
+    for (const [raw, fields] of participants) {
+      const name = clean(raw);
+      if ((!people.has(name) && people.size >= 32) || !real(name) || !fields || typeof fields !== "object") continue;
+      const prior = people.get(name);
+      const position = clean(fields.position) || prior?.position || "";
+      const action = fields.action === null ? "" : clean(fields.action) || prior?.action || "";
+      const point = Array.isArray(fields.at) && fields.at.length===2 &&
+        fields.at.every(n=>Number.isFinite(n) && n>=0 && n<=1) ? [...fields.at] : undefined;
+      const moved = fields.moved === true || (point && prior?.at ?
+        point.some((v,i)=>v!==prior.at[i]) : position !== prior?.position);
+      if (prior && moved) forget(name);
+      const at = point ?? (moved ? undefined : prior?.at);
+      people.set(name,{position,action,...at ? {at} : {}});
+      changed = true;
+    }
+    for (const item of list(frame.pairs).slice(0,496)) {
+      if (!Array.isArray(item)) continue;
+      const [a,b,relation] = item.slice(0,3).map(clean);
+      if (a === b || !people.has(a) || !people.has(b) || !relation) continue;
+      pairs.set(pairId(a,b),[a,b,relation]);
+      changed = true;
+    }
+    // For omitted pairs retain both anchors, never guess a side or a distance.
+    const names = [...people.keys()];
+    for (let i=0;i<names.length;i++) for (let j=i+1;j<names.length;j++) {
+      const a=names[i], b=names[j], id=pairId(a,b);
+      if (pairs.has(id) && !pairs.get(id)[3]) continue;
+      const u=people.get(a).at, v=people.get(b).at;
+      if (u && v) {
+        const horizontal=u[0]<v[0]?"to the left of":u[0]>v[0]?"to the right of":"";
+        const depth=u[1]<v[1]?"in front of":u[1]>v[1]?"behind":"";
+        if (horizontal || depth) {
+          pairs.set(id,[a,b,[horizontal,depth].filter(Boolean).join(" and ")]);
+          continue;
+        }
+      }
+      const x=people.get(a).position, y=people.get(b).position;
+      pairs.set(id,[a,b,x && y ? (x===y ? "same location: "+x : x+" / "+y) : "unknown",true]);
+    }
+    page.sceneTimeline.push({panel:clean(frame.panel),people:Object.fromEntries(people),pairs:[...pairs.values()]});
+    for (const row of visible) {
+      const person = people.get(row.name);
+      if (!person || typeof row.tag !== "string") continue;
+      // An off-camera participant stays in the record, not in the drawing.
+      if (/\b(?:close[- ]?up|headshot|face only|hands? only|detail shot|eyes only)\b/i.test((row.framing||"")+" "+row.tag)) continue;
+      const extra = [person.position,person.action];
+      for (const [a,b,relation,derived] of pairs.values()) {
+        if (!derived && a===row.name && visible.some(r=>r.name===b)) extra.push(relation+" "+b);
+      }
+      const cut = row.tag.search(/\s*Text:/i);
+      const head = cut < 0 ? row.tag : row.tag.slice(0,cut);
+      const add = [...new Set(extra.filter(t=>t && !head.toLowerCase().includes(t.toLowerCase())))];
+      if (add.length) row.tag = [head,...add].join(", ")+(cut<0?"":row.tag.slice(cut));
+    }
+  }
+  if (!changed) { __bbiSceneFacts(page.visualState,previous); return previous; }
+  const end = {people:Object.fromEntries(people),pairs:[...pairs.values()]};
+  __bbiSceneFacts(page.visualState,end);
+  return end;
+}
+
+export function __bbiSceneFacts(state, end) {
+  if (!state || !end || state.complete !== true || typeof state.facts !== "string" || !state.facts.trim()) return;
+  const marker = "【末格站位与动作】";
+  state.facts = state.facts.split(marker)[0].trim()+"\n"+marker+JSON.stringify(end);
+}
+
+export function patchPanelScene(input, replaceOnce) {
+  let code = replaceOnce(input, /,se=H&&([\w$]+)\(P,M,H,t,o\?\.prefix/, (_,resolve) =>
+    ',_scene=H&&__bbiPanelScene(P,E,p.at(-1)?.sceneEnd),se=H&&'+resolve+'(P,M,H,t,o?.prefix', "Scene / advance after clothing");
+  code = replaceOnce(code, /\.\.\.o\?\{wardrobePage:true\}:\{\},/, match =>
+    match+'..._scene?{sceneEnd:_scene,sceneTimeline:E.sceneTimeline??[]}: {},', "Scene / carry panel snapshots");
+  code = replaceOnce(code, /;return\{images:h,changes:([\w$]+)\(r\.changes,c,!!o\?\.fastLook\)/, (match) =>
+    ';if(o)__bbiSceneFacts(v,h.at(-1)?.sceneEnd)'+match, "Scene / protect last panel in final facts");
+  return [__bbiPanelScene,__bbiSceneFacts].map(fn=>fn.toString()).join("\n")+"\n"+code;
+}
+
 // Keep the fork's layout, style, balloon and illustration builders untouched.
 // Fail closed on an upstream schema change instead of shipping a partial patch.
 export function patchComicWardrobe(input, replaceOnce) {
@@ -236,6 +358,7 @@ export function patchComicWardrobe(input, replaceOnce) {
   patch(/g=E\?\.basis===o&&Array\.isArray\(E\.points\)\?E\.points\.filter/,
     () => 'g=!r.replaceWardrobePoints&&E?.basis===o&&Array.isArray(E.points)?E.points.filter', "keep incremental checkpoints on continuation");
   patch(/副 AI 直接描写画面穿搭，正文结束后单独分析一次整楼，统一更新档案。/,
-    () => "首格读取当前造型，逐格按正文变化更新。已确认的漫画末格优先，独立整楼分析只作无配图记录时的后备。", "settings explanation");
+    () => "逐格维护穿搭、位置、动作和多人相对位置，出画保留，离场清除站位。已确认的漫画末格优先，独立整楼分析只作无配图记录时的后备。", "settings explanation");
+  code = patchPanelScene(code,replaceOnce);
   return [__bbiWithoutWardrobe, __bbiPanelWardrobe, __bbiCleanClothes, __bbiVisibleClothes].map(fn=>fn.toString()).join("\n") + "\n" + code;
 }
