@@ -2,7 +2,7 @@
 export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜只管现实衣着，优先于其他衣着示例】
 先逐名核对插件的【角色固定外貌库】【当前造型】及锁定表。按角色全名和本人衣物编号读取 outfit、wear、locked。首图首格从该表开始，不能拿角色常服、状态摘要、示例、后文或旧图替换。确无记录且正文明确时才在本人条目用 wardrobeEdits 逐件 add 建首档并引用原文。未说明则留未知。显式空表与无记录有别。
 按已确定的读序排列 Base 的位置句和 characters，同一格共用完全相同的 panel。先按本格入口状态选择镜头内仍穿着的衣物，clothing 用 [{"id":"本人衣物编号"}]，不要在 tag 重复或另拟款式。无入镜衣物填 []，完全遮挡加 clothingHidden:"occluded"。特写、出画、回忆、想象和翻页不改变现实穿搭。泡内人物与装饰槽不参与存档。
-每格只结算本格正文已发生的变化。仅在动作所属格本人条目加 wardrobeAfter，quote 逐字摘录本格原句，wear 以本人编号为键。例 {"wardrobeAfter":{"quote":"她摘下围巾","wear":{"w1":{"off":true}}}}，w1 换成实际编号。穿回 off:false，穿法改变用 state 写仍有效的完整状态，恢复用 state:null。新增、替换、修订、永久移除在 wardrobeAfter.wardrobeEdits 按原协议写，new 编号同批同人不重复。没有变化就省略 wardrobeAfter。已有档案不得在格首另发 wear、wardrobe 或换装。
+每格只结算本格正文已发生的变化。仅在动作所属格本人条目加 wardrobeAfter，quote 只复制本段中连续的原文短句（不超过450字，保留原标点，不改写、不拼接、不额外加引号），找不到原文依据时省略整个 wardrobeAfter，wear 以本人编号为键。例 {"wardrobeAfter":{"quote":"她摘下围巾","wear":{"w1":{"off":true}}}}，w1 换成实际编号。穿回 off:false，穿法改变用 state 写仍有效的完整状态，恢复用 state:null。新增、替换、修订、永久移除在 wardrobeAfter.wardrobeEdits 按原协议写，new 编号同批同人不重复。没有变化就省略 wardrobeAfter。已有档案不得在格首另发 wear、wardrobe 或换装。
 下一格只承接上一格结算后的全量状态，未变项逐件保留。上一页末格同样先结算再交给下一页首格。人物再次入镜从其最近状态继续。末格即使是特写也要结算真实变化。每页仍填 visualState 的事实及其他变化，插件会合并穿搭，不在页尾或顶层另写第二份穿搭。输出前逐格比对本人编号、穿法、状态、归属及事件顺序。保留原有发型、妆容等非衣着变化字段。检查过程不写入图片。`;
 
 // Only use the order in Base. Do not use screen coordinates, character order or
@@ -26,13 +26,34 @@ export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits) {
   // labels can still show clothes, but cannot move a change to an arbitrary panel.
   rows.sort((a,b) => at(a) - at(b));
   for (const row of rows) {
-    const {name, wardrobeAfter: event} = row;
+    const {name} = row;
+    let event = row.wardrobeAfter;
     delete row.wardrobeAfter;
     if (prop(name)) {
       for (const field of ["wear","wardrobeEdits","wardrobe","wardrobePatch","outfit","outfitRefs"]) delete row[field];
       continue;
     }
     const position = at(row);
+    // Validate the optional delta before panel checks. A bad citation must not
+    // discard the row, consume a previous valid change or advance the cursor.
+    const start = lastPanel === position ? panelStart : lastQuote;
+    let quote = typeof event?.quote === "string" ? normalize(event.quote) : "";
+    let found = -1;
+    if (event && quote && quote.length <= 450) {
+      found = text.indexOf(quote, start);
+      if (found < 0) {
+        // Accept an extra pair of quotation marks only if the inside is verbatim.
+        const pairs = {'"':'"', "'":"'", "“":"”", "‘":"’", "「":"」", "『":"』"};
+        if (pairs[quote[0]] === quote.at(-1)) {
+          quote = quote.slice(1, -1).trim();
+          if (quote) found = text.indexOf(quote, start);
+        }
+      }
+    }
+    if (event && found < 0) {
+      console.warn("[柏宝绘] wardrobeAfter.quote 无法核对，已跳过该次穿搭变化，继续出图。");
+      event = undefined;
+    }
     if (event && !Number.isFinite(position) && !/\b1 panel\b/i.test(base))
       throw new Error("穿搭变化缺少可定位的 panel");
     const id = JSON.stringify([name, key(row)]);
@@ -54,14 +75,8 @@ export function __bbiPanelWardrobe(rows, page, source, parseWear, parseEdits) {
         row.wardrobeEdits = Object.fromEntries(Object.entries(row.wardrobeEdits).filter(([,v]) => v.kind === "add"));
     }
     if (!event) continue;
-    const quote = typeof event.quote === "string" ? normalize(event.quote) : "";
-    if (lastPanel !== position) {
-      panelStart = lastQuote;
-      lastPanel = position;
-    }
-    const found = text.indexOf(quote, panelStart);
-    if (!quote || quote.length > 450 || found < 0)
-      throw new Error("wardrobeAfter.quote 必须逐字引用本段原文");
+    lastPanel = position;
+    panelStart = start;
     lastQuote = Math.max(lastQuote, found);
     const wear = parseWear(event.wear);
     const edits = event.wardrobeEdits;

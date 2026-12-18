@@ -1620,12 +1620,12 @@ function main() {
   const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
   if (typeof mf.version !== "string" || !mf.version.trim()) throw new Error("Missing upstream manifest version");
   const upstreamVersion = mf.version.trim();
-  mf.version = upstreamVersion + "-fix.2";
+  mf.version = upstreamVersion + "-fix.3";
   if (FORK_REPO) mf.homePage = `https://github.com/${FORK_REPO}`;
   const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
   const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
   if (!notes.includes(patchNote)) {
-    mf.release_notes = ["修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
+    mf.release_notes = ["修复 wardrobeAfter.quote 引用不符导致整批漫画停止出图的问题。无法核实的穿搭变化会单独跳过。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
   }
 
 
