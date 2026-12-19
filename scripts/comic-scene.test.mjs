@@ -54,8 +54,25 @@ test("installed response parser forwards scene data into next page and final sum
   const marker=code.indexOf('AI 返回的 JSON 缺少 images 数组');
   const start=code.lastIndexOf("function ",marker);
   const parser=code.slice(start,code.indexOf("}function ",marker)+1);
-  const ctx={__bbiPanelScene:apply,__bbiSceneFacts, __bbiPanelWardrobe:()=>{},__bbiWithoutWardrobe:x=>x,
-    j2:JSON.parse, W2:x=>x,ti:x=>x,F2:x=>x,wf:x=>x,la:x=>x,xf:x=>x,U2:()=>[],Tb:x=>x,q2:()=>[],K2:()=>[]};
+  // Discover each dependency from its call site. Minified names may swap roles.
+  const ctx={__bbiPanelScene:apply,__bbiSceneFacts,__bbiPanelWardrobe:()=>{},__bbiWithoutWardrobe:x=>x};
+  const bind=(pattern,fn=x=>x)=>{
+    const name=parser.match(pattern)?.[1];
+    assert.ok(name,"missing parser dependency "+pattern);
+    assert.ok(!Object.hasOwn(ctx,name),"duplicate dependency "+name);
+    ctx[name]=fn;
+  };
+  bind(/const r=([\w$]+)\(e\);if\(!Array\.isArray\(r\.images\)/,JSON.parse);
+  bind(/=([\w$]+)\(g\?[\w$]+\.statePosition/);
+  bind(/=([\w$]+)\([\w$]+\.tag\?\?/);
+  bind(/=([\w$]+)\([\w$]+\.characters,m/);
+  bind(/=([\w$]+)\([\w$]+\.size\?\?/);
+  bind(/_sceneSource,([\w$]+),[\w$]+\)/);
+  bind(/_sceneSource,[\w$]+,([\w$]+)\)/);
+  bind(/&&([\w$]+)\(P,[\w$]+,[\w$]+,t,o\?\.prefix/,()=>[]);
+  bind(/const v=([\w$]+)\(r\.visualState/);
+  bind(/=([\w$]+)\([\w$]+\.interactions,m\)/,()=>[]);
+  bind(/images:h,changes:([\w$]+)\(r\.changes/,()=>[]);
   const parse=runInNewContext("("+parser+")",ctx);
   const images=[make(first),make({panel:"top panel",people:{A:{action:"walking",actionQuote:"开始走路"}}})];
   images.forEach((img,i)=>Object.assign(img,{position:"P"+i,characters:[row("A")]}));

@@ -466,36 +466,34 @@ export function __bbiSceneFacts(state, end) {
 export function patchSceneContinuity(input, replaceOnce) {
   let code=input;
   const edit=(re,fn,label)=>{code=replaceOnce(code,re,fn,"Comic continuity / "+label);};
-  // Reuse exactly the same source window as the wardrobe resolver.
-  edit(/_wardrobe=H&&__bbiPanelWardrobe\(P,E,(H\.filter\(x=>[\s\S]{1,200}?\.join\("\\n"\)),/,(_,window)=>
-    '_sceneSource=H&&'+window.replace("!p.some","!(o.scenePreviousLine<M&&o.scenePreviousLine>=x.sourceLine)&&!p.some")+',_wardrobe=H&&__bbiPanelWardrobe(P,E,_sceneSource,',"page evidence");
-  edit(/_scene=H&&__bbiPanelScene\(P,E,p\.at\(-1\)\?\.sceneEnd\)/,()=>
-    '_scene=H&&__bbiPanelScene(P,E,p.at(-1)?.sceneEnd??o.sceneSeed,_sceneSource)',"seed");
-  edit(/sourceLine:M,tag:j,nl:N,negative:I,characters:P,size:L,\.\.\.o\?\{wardrobePage:true\}/,m=>
-    m.replace("tag:j,nl:N","tag:o?E.sceneBase??j:j,nl:o?E.sceneNl??N:N"),"resolved base");
-  edit(/fastLook:se,wardrobeMode:I\.wardrobeMode/,m=>m+',sceneSeed:__bbiReadScene(le?.facts)',"ordinary");
-  edit(/facts:v\?Ce\.facts\|\|h\.facts:""/,()=> 'facts:Ce.facts||h.facts||""',"standard continuity");
-  edit(/tail:N,messages:oe,prefix:Ie,reusedChars:d\.length-f\.length/,m=>
+  const capture = (re,label) => {
+    const matches=[...code.matchAll(new RegExp(re.source,"g"))];
+    if (matches.length!==1) throw new Error("Comic continuity dependency changed: "+label);
+    return matches[0][1];
+  };
+  const facts=capture(/includePending:!1\}\):void 0,([\w$]+)=oe,be=r\?\.card/,"ordinary facts");
+  edit(/fastLook:[\w$]+,wardrobeMode:[\w$]+\.wardrobeMode(?=\}\);if\(h&&)/,m=>m+',sceneSeed:__bbiReadScene('+facts+'?.facts)',"ordinary");
+  edit(/facts:v\?([\w$]+)\.facts\|\|h\.facts:""/,(_,ctx)=> 'facts:'+ctx+'.facts||h.facts||""',"standard continuity");
+  edit(/tail:N,messages:oe,prefix:[\w$]+,reusedChars:d\.length-f\.length/,m=>
     m+',sceneSeed:__bbiReadScene(y)',"stream context");
   for (const [prefix,tail] of [["p","d"],["h","f"]]) {
     edit(new RegExp("prefix:"+prefix+",reusedChars:"),m=>'sceneSeed:_sceneSeed,'+m,"read stream "+prefix);
     edit(new RegExp("tail:"+tail+"\\?\\.text,prefix:"+prefix+",fastLook:"),m=>'sceneSeed:_sceneSeed,'+m,"pass stream "+prefix);
   }
-  edit(/fastLook:([\w$]+)\(e\),wardrobeMode:e\.options\.wardrobeMode\}\),j,/,m=>
-    'sceneSeed:__bbiReadScene(E?.facts),'+m,"supplement");
-  edit(/let N=\[\];const I=\(ie,xe\)=>/,m=>'let _priorScene=j?.sceneSeed,_priorLine;'+m,"progressive cursor");
-  edit(/i\.target\.segments,1,1,i\.markerTargets,j\)/,()=>
-    'i.target.segments,1,1,i.markerTargets,j&&{...j,sceneSeed:_priorScene,scenePreviousLine:_priorLine})',"progressive seed");
-  edit(/N=ke,P\.set\(ge,Oe\)/,m=>
+  edit(/fastLook:[\w$]+\(e\),wardrobeMode:e\.options\.wardrobeMode\}\),[\w$]+,[\w$]+\(([\w$]+)\?\.changes\)/,(m,state)=>
+    'sceneSeed:__bbiReadScene('+state+'?.facts),'+m,"supplement");
+  const opts=capture(/i\.target\.segments,1,1,i\.markerTargets,([\w$]+)\)/,"progressive options");
+  edit(/let N=\[\];const [\w$]+=\([\w$]+,xe\)=>\{const oe=\[\.\.\.xe,/,m=>'let _priorScene='+opts+'?.sceneSeed,_priorLine;'+m,"progressive cursor");
+  edit(/i\.target\.segments,1,1,i\.markerTargets,([\w$]+)\)/,(_,o)=>
+    'i.target.segments,1,1,i.markerTargets,'+o+'&&{...'+o+',sceneSeed:_priorScene,scenePreviousLine:_priorLine})',"progressive seed");
+  edit(/N=[\w$]+,P\.set\([\w$]+,Oe\),L\.set\([\w$]+,he\)/,m=>
     '_priorScene=re.images[0].sceneEnd,_priorLine=re.images[0].sourceLine,'+m,"advance after approval");
   return code;
 }
 
 export function patchPanelScene(input, replaceOnce) {
-  let code = replaceOnce(input, /,se=H&&([\w$]+)\(P,M,H,t,o\?\.prefix/, (_,resolve) =>
-    ',_scene=H&&__bbiPanelScene(P,E,p.at(-1)?.sceneEnd),se=H&&'+resolve+'(P,M,H,t,o?.prefix', "Scene / advance after clothing");
-  code = replaceOnce(code, /\.\.\.o\?\{wardrobePage:true\}:\{\},/, match =>
-    match+'..._scene?{sceneEnd:_scene,sceneTimeline:E.sceneTimeline??[]}: {},', "Scene / carry panel snapshots");
+  let code = replaceOnce(input, /sourceLine:([\w$]+),tag:([\w$]+),nl:N,negative:([\w$]+),characters:P,size:L,/,
+    (_,line,tag,neg)=>'sourceLine:'+line+',tag:_scenePage?.sceneBase??'+tag+',nl:_scenePage?.sceneNl??N,negative:'+neg+',characters:P,size:L,...o?{wardrobePage:true}:{},..._scene?{sceneEnd:_scene,sceneTimeline:_scenePage.sceneTimeline??[]}: {},',"Scene / resolved page");
   code = replaceOnce(code, /;return\{images:h,changes:([\w$]+)\(r\.changes,c,!!o\?\.fastLook\)/, (match) =>
     ';if(o)__bbiSceneFacts(v,h.at(-1)?.sceneEnd)'+match, "Scene / protect last panel in final facts");
   code=patchSceneContinuity(code,replaceOnce);
@@ -514,7 +512,7 @@ export function patchComicWardrobe(input, replaceOnce) {
     if (matches.length !== 1) throw new Error("Wardrobe dependency changed: " + re);
     return matches[0][1];
   };
-  const wear = nameOf(/function ([\w$]+)\(e,t=!1\)\{if\(!e\|\|typeof e!="object"\|\|Array\.isArray\(e\)\)return;const n=Object\.create\(null\);for\(const\[s,i\]of Object\.entries\(e\)\.slice\(0,16\)\)/);
+  const wear = nameOf(/function ([\w$]+)\(e,t=!1\)\{if\(!e\|\|typeof e!="object"\|\|Array\.isArray\(e\)\)return;const n=Object\.create\(null\);for\(const\[s,i\]of Object\.entries\(e\)\.slice\(0,(?:t\?void 0:)?16\)\)/);
   const edits = nameOf(/function ([\w$]+)\(e,t\)\{if\(!e\|\|typeof e!="object"\)return;const n=Object\.create\(null\),s=Array\.isArray\(e\)\?e\.slice\(0,16\)/);
   const garment = nameOf(/const ([\w$]+)=e=>!![\w$]+\([\w$]+\(e\)\);function [\w$]+\(e,t,n\)\{const s=[\w$]+\(n\?\.own/);
   const state = nameOf(/function ([\w$]+)\(e\)\{return e\?\.state!==void 0\?e.state\?\?""/);
@@ -525,11 +523,11 @@ export function patchComicWardrobe(input, replaceOnce) {
   // Never mutate the user's saved mode or the options of an illustration job.
   patch(/,m=v&&l\.nai\.comicAnalysisMode==="fast";r&&\(r=([\w$]+)\(r\)\);/,
     (_,strip) => ',m=v&&l.nai.comicAnalysisMode==="fast";if(v)n={...n,wardrobeMode:"classic"};r&&(r='+strip+'(r));', "request-local structured format");
-  patch(/,Ke=me\?"只在visualState\.changes中记录[\s\S]{1,1100}?(?=,lt=\[r\?\.trim\(\),Ke,await b\])/,
-    () => ',Ke=v?'+JSON.stringify(wardrobeContract)+':""', "one state contract");
-  patch(/return Te\.push\(\{role:"user",content:yt\}\),Te\}/,
-    () => 'if(v)Te.push({role:"system",content:Ke});return Te.push({role:"user",content:yt}),Te}', "contract precedes story");
-  patch(/lt=\[r\?\.trim\(\),Ke,await b\]/, () => 'lt=[r?.trim(),v&&!r?.includes("【当前造型】")?"【当前造型】{}":null,await b]', "explicit empty archive");
+  patch(/,([\w$]+)=[\w$]+\?"只在visualState\.changes中记录[\s\S]{1,1600}?(?=,[\w$]+=\[r\?\.trim\(\),\1,await b\])/,
+    (_,contract) => ','+contract+'=v?'+JSON.stringify(wardrobeContract)+':""' , "one state contract");
+  patch(/([\w$]+)=\[r\?\.trim\(\),([\w$]+),await b\]([\s\S]{1,600}?)return ([\w$]+)\.push\(\{role:"user",content:([\w$]+)\}\),\4\}/,
+    (m,list,contract,body,messages) => m.replace("return "+messages+".push", "if(v)"+messages+'.push({role:"system",content:'+contract+'});return '+messages+'.push'), "contract precedes story");
+  patch(/([\w$]+)=\[r\?\.trim\(\),[\w$]+,await b\]/, (_,list) => list+'=[r?.trim(),v&&!r?.includes("【当前造型】")?"【当前造型】{}":null,await b]' , "explicit empty archive");
   patch(/可靠身份与已确认改设；可见字段按需复用，当前衣着以正文为准/,
     () => "可靠身份与已确认改设；可见字段按需复用，衣着从插件当前造型逐格递推", "archive priority");
   patch(/\.\.\.r\?\{outfit:([\w$]+)\(r,i\)\}:\{\},\.\.\.Object\.keys\(d\)\.length\?\{wear:d\}/,
@@ -541,36 +539,46 @@ export function patchComicWardrobe(input, replaceOnce) {
     () => '新建档前的衣物描述"}。已有档案只按实际编号引用。', "prefer known IDs");
   patch(/d=o\?\.fastLook&&o\.wardrobeMode==="floor",f=o\?\.fastLook&&!o\.wardrobeMode\?/,
     () => 'f=o?.fastLook&&!o.wardrobeMode?', "retain wardrobe fields on floor mode");
-  patch(/if\(d\)for\(const me of P\)delete me\.wardrobeEdits,[^;]+delete me\.outfit;/, () => "", "remove obsolete field stripping");
+  patch(/if\(d\)for\(const ([\w$]+) of P\)delete \1\.wardrobeEdits,[^;]+delete \1\.outfit;/, () => "", "remove obsolete field stripping");
   patch(/\.\.\.d\?\{directClothing:!0\}:\{\},/, () => "", "always assemble structured clothes");
   patch(/if\(d\)\{for\(const m of\[v,\.\.\.h\.map\(b=>b\.visualState\)\]\)if\(m\)\{delete m\.wardrobeEdits;[^}]+delete b\.outfit,delete b\.wear\}\}/, () => "", "preserve final wardrobe");
   patch(/(function [\w$]+\(e,t,n,s,i,o\)\{)(const r=[\w$]+\(e\);if\(!Array\.isArray\(r\.images\)\)throw new Error\("AI 返回的 JSON 缺少 images 数组"\);)/,
     (_,start,body) => start+'if(o?.wardrobeMode==="floor")o={...o,wardrobeMode:"classic"};'+body+'if(o&&r.images.length&&r.visualState)r.visualState.changes=__bbiWithoutWardrobe(r.visualState.changes);', "no later top-level override");
-  patch(/\.\.\.le\?\{visualState:le\}:\{\},\.\.\.o\?\.fastLook\?/,
-    () => '...le?{visualState:le}:o?{visualState:{changes:{},facts:"",complete:false}}:{},...o?.fastLook?', "carry unchanged state without invented facts");
+  patch(/\.\.\.([\w$]+)\?\{visualState:\1\}:\{\},\.\.\.o\?\.fastLook\?/,
+    (_,state) => '...'+state+'?{visualState:'+state+'}:o?{visualState:{changes:{},facts:"",complete:false}}:{},...o?.fastLook?' , "carry unchanged state without invented facts");
   patch(/l\.clothingHidden==="occluded"&&\(h\.clothingHidden="occluded"\);/,
     match => match+'if(l.wardrobeAfter!=null)h.wardrobeAfter=l.wardrobeAfter;', "retain panel events through parsing");
   patch(/s&&Array\.isArray\(l\.clothing\)&&l\.clothing\.length<=24/,
     () => 'Array.isArray(l.clothing)&&l.clothing.length<=24', "parse IDs in all comic modes");
-  patch(/H=U&&U\.filter\(me=>me\.sourceLine<=M\),se=H&&/,
-    match => match.replace(",se=",',_wardrobe=H&&__bbiPanelWardrobe(P,E,H.filter(x=>g||!p.some(prev=>prev.sourceLine<M&&prev.sourceLine>=x.sourceLine)).map(x=>x.text).join("\\n"),'+wear+','+edits+'),se='), "advance per panel before native resolution");
+  patch(/([\w$]+)=([\w$]+)&&\2\.filter\(([\w$]+)=>\3\.sourceLine<=([\w$]+)\),([\w$]+)=\1&&([\w$]+)\(P,\4,\1,t,o\?\.prefix/,
+    (match,lines,all,row,line,timed) => {
+      const page=nameOf(/P=[\w$]+\(([\w$]+)\.characters,m,!!o,!!o\?\.fastLook,f\)/);
+      const source=lines+'.filter(x=>g||!(o.scenePreviousLine<'+line+'&&o.scenePreviousLine>=x.sourceLine)&&!p.some(prev=>prev.sourceLine<'+line+'&&prev.sourceLine>=x.sourceLine)).map(x=>x.text).join("\\n")';
+      return match.replace(','+timed+'=',',_scenePage=o&&'+page+',_sceneSource='+lines+'&&'+source+
+        ',_wardrobe='+lines+'&&__bbiPanelWardrobe(P,'+page+',_sceneSource,'+wear+','+edits+')'+
+        ',_scene='+lines+'&&__bbiPanelScene(P,'+page+',p.at(-1)?.sceneEnd??o.sceneSeed,_sceneSource),'+timed+'=');
+    }, "advance per panel before native resolution");
 
   // Resolve the incoming frame against the actual record. Never append guessed
   // tag clothes to a known outfit. Preserve native lock, cosplay and ID logic.
-  patch(/const\{name:E,wardrobeEdits:y,outfitRefs:g,clothing:w,wardrobePatch:M,\.\.\.j\}=b;/,
-    () => 'let {name:E,wardrobeEdits:y,outfitRefs:g,clothing:w,wardrobePatch:M,wardrobeSeed:_seed,...j}=b;', "separate first appearance from transitions");
-  patch(/L=I\?\?P,U=Object\.hasOwn\(o,E\),H=([\w$]+)\(L,y,t,/,
-    (_,resolve) => 'L=I??P,U=Object.hasOwn(o,E);if(L!==void 0&&_seed){y=void 0;delete j.wear}const H='+resolve+'(L,y,t,', "first frame uses maintained outfit");
-  patch(/,w!==void 0\)\{const oe=ge=>ge\.trim\(\)\.toLowerCase\(\)\.replace\(\/\\s\+\/g," "\),le=ge=>/,
-    () => ');if(typeof H.outfit==="string"){j.tag=__bbiCleanClothes(j.tag,'+garment+');const _current='+joinWear+'(h[E],ie);w=__bbiVisibleClothes(j,w,'+items+'(H.outfit,_current),id=>H.visible([id]),_current,x=>x.trim().toLowerCase().replace(/\\s+/g," "))}if(w!==void 0){const oe=ge=>ge.trim().toLowerCase().replace(/\\s+/g," "),le=ge=>', "resolve visible clothes per person");
-  patch(/ge\.state&&le\(ge\.state\)\]\.filter\(Boolean\)\.join\(" "\)/,
-    () => 'le('+state+'('+joinWear+'(h[E],ie)[re]))].filter(Boolean).join(" ")', "inherit state and explicit resets");
-  patch(/const P=I\.sourceLine\+\(m\.hasTimedAt\(I\.sourceLine\)\?1:0\)/,
-    () => 'const P=I.sourceLine+(m.hasTimedAt(I.sourceLine)||b===I.sourceLine?1:0)', "adjacent pages at same paragraph");
+  const person=nameOf(/const\{name:([\w$]+),wardrobeEdits:y,outfitRefs:g,clothing:/);
+  const rest=nameOf(/wardrobePatch:[\w$]+,\.\.\.([\w$]+)\}=b;delete \1\.invalidWardrobe/);
+  const resolver=nameOf(/Object\.hasOwn\(o,[\w$]+\),([\w$]+)=[\w$]+\(L,y,t,/);
+  const delta=nameOf(/const ([\w$]+)=[\w$]+\.wear\([\w$]+&&[\w$]+\.wear\?/);
+  const current=joinWear+'(h['+person+'],'+delta+')';
+  patch(/const\{name:[\w$]+,wardrobeEdits:y,outfitRefs:g,clothing:[\w$]+,wardrobePatch:[\w$]+,\.\.\.[\w$]+\}=b;/,
+    m=>m.replace("const{","let {").replace(",...",",wardrobeSeed:_seed,..."), "separate first appearance from transitions");
+  patch(/(L=[\w$]+\?\?P,[\w$]+=Object\.hasOwn\(o,[\w$]+\)),([\w$]+=[\w$]+\(L,y,t,)/,
+    (_,init,resolve)=>init+';if(L!==void 0&&_seed){y=void 0;delete '+rest+'.wear}const '+resolve, "first frame uses maintained outfit");
+  patch(/,([\w$]+)!==void 0\)\{const oe=([\w$]+)=>\2\.trim\(\)\.toLowerCase\(\)\.replace\(\/\\s\+\/g," "\),[\w$]+=\2=>/,
+    (m,clothes) => ');if(typeof '+resolver+'.outfit==="string"){'+rest+'.tag=__bbiCleanClothes('+rest+'.tag,'+garment+');const _current='+current+';'+clothes+'=__bbiVisibleClothes('+rest+','+clothes+','+items+'('+resolver+'.outfit,_current),id=>'+resolver+'.visible([id]),_current,x=>x.trim().toLowerCase().replace(/\\s+/g," "))}if('+m.slice(1), "resolve visible clothes per person");
+  patch(/([\w$]+)\.state&&([\w$]+)\(\1\.state\)\]\.filter\(Boolean\)\.join\(" "\)/,
+    (_,item,translate)=>translate+'('+state+'('+current+'[re]))].filter(Boolean).join(" ")', "inherit state and explicit resets");
+  patch(/const P=([\w$]+)\.sourceLine\+\(m\.hasTimedAt\(\1\.sourceLine\)\?1:0\)/,
+    (m,image)=>m.replace("?1:0","||b==="+image+".sourceLine?1:0"), "adjacent pages at same paragraph");
   patch(/(async function [\w$]+\(e,t,n,s=!1\)\{)(const i=[\w$]+\(\),o=[\w$]+\(e\),r=[\w$]+\(e.chatId,o\);r&&await r,e.controller.signal.throwIfAborted\(\);const a=t\[0\]\.input)/,
     (_,before,after) => before+'if(e.profile.mode==="comic-v2")await e.core.earlierAnalysesReady(t[0]);'+after, "wait for previous batch before snapshot");
-  patch(/v&&e\.options\.wardrobeMode!=="floor"&&\(f=Ce\.prefix\)/,
-    () => 'v&&(f=Ce.prefix)', "do not replay confirmed text");
+  patch(/v&&e\.options\.wardrobeMode!=="floor"&&\(f=([\w$]+)\.prefix\)/, (_,ctx)=>'v&&(f='+ctx+'.prefix)' , "do not replay confirmed text");
   patch(/N=h&&e\.options\.wardrobeMode!=="floor"&&e\.inputFinished/,
     () => 'N=h&&e.profile.mode!=="comic-v2"&&e.options.wardrobeMode!=="floor"&&e.inputFinished', "last panel is authoritative");
   patch(/!e\.body\|\|!e\.binding\|\|e\.options\.wardrobeMode==="floor"\)return;/,
@@ -579,20 +587,19 @@ export function patchComicWardrobe(input, replaceOnce) {
   // The automatic floor job can finish before or after tag generation.
   // Give confirmed panel points priority for this exact story/swipe only.
   const hash = nameOf(/if\(f&&\(f.signal.aborted\|\|f.point.end!==m.length\|\|f.point.hash!==([\w$]+)\(m\)\)/);
-  patch(/const E=([\w$]+)\(h\),y=f\?\.point\?\?\(E\?\.basis===o\?E\.floorWardrobe:void 0\),g=/,
-    (_,archive) => 'const E='+archive+'(h),_panels=r.some(x=>x.comicWardrobe),_saved=E?.basis===o&&E.panelStory==='+hash+'(m);if(f&&_saved)return true;const y=_panels||_saved?void 0:f?.point??(E?.basis===o?E.floorWardrobe:void 0),g=', "guard delayed fallback");
+  patch(/const ([\w$]+)=[\w$]+\(h\),y=f\?\.point\?\?\(\1\?\.basis===o\?\1\.floorWardrobe:void 0\),g=/,
+    (m,archive)=>m.replace(",y=",',_panels=r.some(x=>x.comicWardrobe),_saved='+archive+'?.basis===o&&'+archive+'.panelStory==='+hash+'(m);if(f&&_saved)return true;const y=_panels||_saved?void 0:'), "guard delayed fallback");
   patch(/\[v\]:\{basis:o,\.\.\.y\?\{floorWardrobe:y\}:\{\},points:/,
     () => '[v]:{basis:o,...(_panels||_saved)?{panelStory:'+hash+'(m)}:{},...y?{floorWardrobe:y}:{},points:', "scope priority to matching story hash");
   patch(/(return [\w$]+\(e,t,\[\.\.\.r\.values\(\)\],n\.flatMap\(c=>c\.wardrobePoints\?\?\[\]\)\))\}/,
     (_,body) => body+'.map(x=>n.some(page=>page.wardrobePage)?{...x,comicWardrobe:true}:x)}', "mark confirmed comic points");
-  patch(/p\.push\(\{position:w,sourceLine:M,tag:j,nl:N,negative:I,characters:P,size:L,/,
-    match => match+'...o?{wardrobePage:true}:{},', "distinguish comic from illustration");
+
   patch(/(const p=[\w$]+\(i\.chat\[t\]\.mes,e\.stripTags,c,d\));\(p\.length\|\|/,
     (_,before) => before+';if(c.length&&e.profile.mode==="comic-v2")for(const point of p)point.comicWardrobe=true;(p.length||', "mark streamed confirmations");
-  patch(/const ye=([\w$]+)\(d,H,Ee.images,!0,Ee.visualState\);await /,
-    (_,fn) => 'const ye='+fn+'(d,H,Ee.images,!0,Ee.visualState);if(ye[0]?.comicWardrobe&&!a)ye.replaceWardrobePoints=true;await ', "replace stale whole-floor checkpoints");
-  patch(/g=E\?\.basis===o&&Array\.isArray\(E\.points\)\?E\.points\.filter/,
-    () => 'g=!r.replaceWardrobePoints&&E?.basis===o&&Array.isArray(E.points)?E.points.filter', "keep incremental checkpoints on continuation");
+  patch(/const ([\w$]+)=[\w$]+\(d,[\w$]+,Ee\.images,!0,Ee\.visualState\);await /,
+    (m,points)=>m.replace(";await ",';if('+points+'[0]?.comicWardrobe&&!a)'+points+'.replaceWardrobePoints=true;await '), "replace stale whole-floor checkpoints");
+  patch(/g=([\w$]+)\?\.basis===o&&Array\.isArray\(\1\.points\)\?\1\.points\.filter/,
+    m=>'g=!r.replaceWardrobePoints&&'+m.slice(2), "keep incremental checkpoints on continuation");
   patch(/副 AI 直接描写画面穿搭，正文结束后单独分析一次整楼，统一更新档案。/,
     () => "逐格维护穿搭、位置、动作和多人相对位置，出画保留，离场清除站位。已确认的漫画末格优先，独立整楼分析只作无配图记录时的后备。", "settings explanation");
   code = patchPanelScene(code,replaceOnce);
