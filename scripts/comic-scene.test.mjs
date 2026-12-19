@@ -113,3 +113,49 @@ test("confirmed snapshots survive batch boundaries, omitted scene rows and rever
   assert.deepEqual(end,seed);
   assert.equal(__bbiReadScene("【末格站位与动作】{bad"),undefined);
 });
+
+test("queue direction survives a reverse camera and late interaction pose merge",()=>{
+  const p=make({...initial,facing:[["A","B","same"]]},
+    {panel:"bottom panel",facing:[["B","A","opposite","乙回头看看钟"]]});
+  p.tag="top panel. queue. bottom panel. reverse camera, facing each other.";
+  p.interactions=[{panel:"bottom panel",source:"B",target:"A",sourcePose:"face to face, waving",targetPose:"face-to-face"}];
+  const rows=[row("A","bottom panel"),row("B","bottom panel")];
+  rows[0].tag="wide shot, facing each other\nText: face to face";
+  const end=apply(rows,p,undefined,"乙回头看看钟");
+  assert.deepEqual(end.facing,[["A","B","same"]]);
+  assert.match(p.sceneBase,/reverse camera, facing the same direction/);
+  assert.match(rows[0].tag,/facing the same direction.*\nText: face to face$/);
+  assert.equal(p.interactions[0].sourcePose,"facing the same direction, waving");
+  assert.equal(p.interactions[0].targetPose,"facing the same direction");
+  assert.deepEqual(__bbiReadScene(p.visualState.facts).facing,end.facing);
+});
+test("a sourced turn can change facing without moving, exit clears pair",()=>{
+  const seed=apply([],make({...initial,facing:[["A","B","same"]]}),undefined,"排队");
+  const end=apply([],make({panel:"top panel",facing:[["B","A","opposite","乙转身面向甲"]]}),seed,"乙转身面向甲");
+  assert.deepEqual(end.facing,[["B","A","opposite"]]);
+  assert.deepEqual(end.pairs,seed.pairs);
+  assert.equal(apply([],make({leave:["A"],frameQuote:"甲离场"}),end,"甲离场").facing,undefined);
+});
+test("camera alone cannot imply body direction, solo crop does not introduce another person",()=>{
+  const start=make(initial);
+  start.tag="top panel. camera from behind.";
+  assert.equal(apply([row("A"),row("B")],start).facing,undefined);
+  const seed=apply([],make({...initial,facing:[["A","B","same"]]}));
+  const close={name:"A",panel:"top panel",tag:"headshot, looking back"};
+  apply([close],make({panel:"top panel"}),seed,"甲回头");
+  assert.equal(close.tag,"headshot, looking back");
+});
+test("three-person interaction correction stays scoped to its own pair",()=>{
+  const p=make({...first,facing:[["A","B","same"],["B","C","opposite"]]});
+  p.interactions=[{source:"A",target:"B",sourcePose:"facing each other"},{source:"B",target:"C",sourcePose:"facing each other"}];
+  apply([row("A"),row("B"),row("C")],p);
+  assert.equal(p.interactions[0].sourcePose,"facing the same direction");
+  assert.equal(p.interactions[1].sourcePose,"facing each other");
+});
+test("legacy panel labels carry an explicit direction across a shot change",()=>{
+  const page=make();
+  page.tag="top panel. facing the same direction. bottom panel. facing each other.";
+  const rows=["top panel","bottom panel"].flatMap(k=>[row("A",k),row("B",k)]);
+  assert.deepEqual(apply(rows,page,undefined,"等车").facing,[["A","B","same"]]);
+  assert.doesNotMatch(page.sceneBase,/facing each other/);
+});

@@ -8,6 +8,7 @@ export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜同步维�
 每个 images[i] 增加 scenePanels 数组，按 Base 阅读顺序每格一项。panel 与 characters 的位置句完全一致。首格读最新【末格站位与动作】及正文，逐人写全在场者（含画外）的位置、朝向、姿势和当前动作。每页首格重列全员，后格沿用未变项，只写变化。按真实场景的固定参照物描述，反打或裁切不改变实际站位。正文新动作、移位和结束优先，动作完成写结果姿势或 action:null，禁止把瞬间动作重复到后格。
 例 "scenePanels":[{"panel":"This is the top panel.","people":{"甲":{"position":"by the door","at":[0.2,0.5],"action":"standing, waving"},"乙":{"position":"at the table","at":[0.7,0.5],"action":"seated, reading"}},"pairs":[["甲","乙","to the left of"]]}]。键用角色全名，position、action 和关系用简短英文绘图词。位置明确时另填 at:[左右,纵深]，0到1从场景左到右、从前到后，使用固定场景坐标，不随镜头反转，勿用画布 center 代替。多人在场必须逐对记录相对位置，三人三对，N人共N×(N−1)/2对，每对只写一个方向，按 A 关系 B 读取，含前后左右、远近、朝向或接触。移动者写 moved:true 并更新涉及他的每一对，其他对沿用。末格记录中第四项为 true 表示仅有位置参照，须按正文补足关系，不可凭空确定左右。
 【连续性硬约束】同一场景，先承接最近的末格，再逐格只改正文明确改变的项目。人物全名固定，换景别、反打、换页不改变角色前后左右，不把屏幕位置当世界位置。已有位置或关系改变仅在发生移动的角色写 moved:true、moveQuote（本格正文中明确发生移动的连续原句）；动作或姿态变化、停止时写 actionQuote（本格动作原句），动作停止用 action:null。两者可共用 quote。无变化只写空对象，不靠改写坐标或颠倒 pairs 的主客体换位。真实离场和切场在本格写 frameQuote 引用原句。每格检查 Base、人物 tag、nl、互动、朝向与上格连续，禁止同一对角色在没有位移时交换前后。人物 tag 中的站位和姿势由插件补入，不要另写重复或相反的关系。
+【身体朝向独立于机位】双人及多人每格在 scenePanels 项中另列 facing，例如 "facing":[["甲","乙","same"]]。两人同向排队用 same，身体相向用 opposite，背靠背用 back，身体成直角用 perpendicular。按角色全名逐对记录，不确定就留空。前后位置、身体朝向、头部视线、相机是四件事；背面镜头、正面镜头、反打、主观镜头、转头看人都不能单独证明身体转向。只有正文明确身体转向时才改变朝向，在对应项第四位逐字引用转身原句。例 ["甲","乙","opposite","甲转身面向乙"]。移动、说话、挥手不自动改变身体朝向。Base、人物描述和 interactions 的 sourcePose、targetPose 必须一致。
 暂时出画仍在场，禁止为了补全记录强行画人。真实离场用 leave:["全名"]，切换地点或跳时用 reset:true 再列全员。回忆、想象、装饰格用 nonReality:true，禁止覆盖现实。Base、人物 tag、互动与镜头内可见的动作及空间关系一致，近景只写看得见的部分。每页 visualState.complete 和 facts 仍按原规则填写。`;
 
 // Only use the order in Base. Do not use screen coordinates, character order or
@@ -214,11 +215,11 @@ export function __bbiPanelScene(rows, page, previous, source) {
   const frames = list(page.scenePanels).slice(0,64).filter(f => f && typeof f === "object");
   const rowKey=row=>label(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]);
   // Missing entries must not break inheritance for the other frames.
-  if (previous || frames.length) for (const row of rows) {
+  for (const row of rows) {
     const key=rowKey(row);
     if (real(row.name) && key && !frames.some(f=>label(f.panel)===key)) frames.push({panel:key});
   }
-  if (!frames.length && previous && /\b1 panel\b/i.test(base)) frames.push({});
+  if (!frames.length && (previous || rows.length) && /\b1 panel\b/i.test(base)) frames.push({});
   if (!frames.length) {
     __bbiSceneFacts(page.visualState,previous);
     return previous;
@@ -234,6 +235,26 @@ export function __bbiPanelScene(rows, page, previous, source) {
   const pairs = new Map();
   const pairId = (a,b) => JSON.stringify([a,b].sort());
   for (const pair of previous?.pairs ?? []) pairs.set(pairId(pair[0],pair[1]),pair);
+  // Spatial depth is not a camera direction or a body orientation.
+  const facing=new Map();
+  const phrases={
+    same:["facing the same direction","facing in the same direction","facing the same way"],
+    opposite:["facing each other","face to face","face-to-face","facing one another"],
+    back:["back to back","back-to-back"],
+    perpendicular:["bodies at right angles"]
+  };
+  const readFacing=text=>{
+    const head=String(text??"").split(/Text:/i)[0].toLowerCase();
+    const found=Object.keys(phrases).filter(k=>phrases[k].some(s=>head.includes(s)));
+    return found.length===1?found[0]:undefined;
+  };
+  const snapshot=()=>({people:Object.fromEntries(people),pairs:[...pairs.values()],
+    ...facing.size?{facing:[...facing.values()]}:{}});
+  for (const item of list(previous?.facing)) {
+    if (!Array.isArray(item)) continue;
+    const [a,b,dir]=item;
+    if (people.has(a)&&people.has(b)&&Object.hasOwn(phrases,dir)) facing.set(pairId(a,b),item);
+  }
   const forget = name => {
     for (const [id,[a,b]] of pairs) if (a===name || b===name) pairs.delete(id);
   };
@@ -261,9 +282,13 @@ export function __bbiPanelScene(rows, page, previous, source) {
       (key ? label(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]) === key :
         frames.length === 1 && /\b1 panel\b/i.test(base)));
     const transition=(frame.reset===true || list(frame.leave).length) && supported(frame.frameQuote ?? frame.quote);
-    if (frame.reset === true && (transition || !people.size)) { people.clear(); pairs.clear(); changed = true; }
+    if (frame.reset === true && (transition || !people.size)) { people.clear(); pairs.clear(); facing.clear(); changed = true; }
     for (const name of transition ? list(frame.leave) : []) {
-      if (people.delete(name)) { forget(name); changed = true; }
+      if (people.delete(name)) {
+        forget(name);
+        for (const [id,[a,b]] of facing) if (a===name || b===name) facing.delete(id);
+        changed = true;
+      }
     }
     const entries = frame.people && typeof frame.people === "object" && !Array.isArray(frame.people) ? frame.people : {};
     const participants = new Map(Object.entries(entries));
@@ -320,15 +345,73 @@ export function __bbiPanelScene(rows, page, previous, source) {
       const x=people.get(a).position, y=people.get(b).position;
       pairs.set(id,[a,b,x && y ? (x===y ? "same location: "+x : x+" / "+y) : "unknown",true]);
     }
+    const from=offset(frame);
+    const to=frames.map(offset).find(i=>i>from && Number.isFinite(i)) ?? originalBase.length;
+    const section=Number.isFinite(from)?originalBase.slice(from,to):frames.length===1?originalBase:"";
+    const interactions=list(page.interactions).filter(x=>x && typeof x==="object" &&
+      (label(x.panel)===key || (!x.panel && frames.length===1)));
+    const visibleNames=[...new Set(visible.map(r=>r.name).filter(n=>people.has(n)))];
+    const fixesFor=dir=>Object.entries(phrases).filter(([k])=>k!==dir)
+      .flatMap(([,words])=>words.map(word=>[word,phrases[dir][0]]));
+    const updated=new Set();
+    for (const item of list(frame.facing)) {
+      if (!Array.isArray(item)) continue;
+      const [a,b,dir,quote]=item;
+      if (!people.has(a)||!people.has(b)||a===b||typeof dir!=="string"||!Object.hasOwn(phrases,dir)) continue;
+      const id=pairId(a,b);
+      if (updated.has(id)) continue;
+      updated.add(id);
+      const prior=facing.get(id);
+      if (prior && prior[2]!==dir && !(typeof quote==="string" &&
+        /转身|转过身|转向|转体|转了身|转动身体|面向|背对|面对面|背靠背|身体转|turn(?:s|ed|ing)? (?:around|to face)|pivot(?:s|ed|ing)?\b/i.test(quote) && supported(quote))) continue;
+      facing.set(id,[a,b,dir]);
+      changed=true;
+    }
+    // Only two visible participants can own an unnamed relation.
+    if (visibleNames.length===2) {
+      const [a,b]=visibleNames,id=pairId(a,b);
+      if (!facing.has(id)) {
+        const values=[section,...visible.map(r=>r.tag),...interactions.flatMap(x=>[x.sourcePose,x.targetPose])];
+        const dirs=new Set(values.map(readFacing).filter(Boolean));
+        if (dirs.size===1) { facing.set(id,[a,b,[...dirs][0]]); changed=true; }
+      }
+    }
+    const duo=visibleNames.length===2?facing.get(pairId(...visibleNames))?.[2]:undefined;
+    for (const [id,[a,b,dir]] of facing) {
+      const fixes=fixesFor(dir);
+      for (const name of [a,b]) {
+        const person=people.get(name);
+        if (!person) continue;
+        if (people.size===2) people.set(name,{...person,action:__bbiSceneText(person.action,fixes),
+          position:__bbiSceneText(person.position,fixes)});
+      }
+      const pair=pairs.get(id);
+      if (pair && !pair[3]) pairs.set(id,[pair[0],pair[1],__bbiSceneText(pair[2],fixes)]);
+    }
     lastEvidence=nextEvidence;
-    page.sceneTimeline.push({panel:clean(frame.panel),people:Object.fromEntries(people),pairs:[...pairs.values()]});
-    const pageFixes=[];
+    page.sceneTimeline.push({panel:clean(frame.panel),...snapshot()});
+    const pageFixes=duo?fixesFor(duo):[];
+    // Interaction poses are appended later.
+    for (const x of interactions) {
+      if (typeof x.source!=="string" || typeof x.target!=="string") continue;
+      const dir=facing.get(pairId(x.source,x.target))?.[2];
+      for (const field of ["sourcePose","targetPose"]) {
+        const name=field==="sourcePose"?x.source:x.target;
+        const fixes=[...(rejected.get(name)??[]),...(dir?fixesFor(dir):[])];
+        if (typeof x[field]==="string") x[field]=__bbiSceneText(x[field],fixes);
+      }
+    }
     for (const row of visible) {
       const person = people.get(row.name);
       if (!person || typeof row.tag !== "string") continue;
+      if (duo) {
+        row.tag=__bbiSceneText(row.tag,fixesFor(duo));
+        if (row.nl) row.nl=__bbiSceneText(row.nl,fixesFor(duo));
+      }
       // An off-camera participant stays in the record, not in the drawing.
       if (/\b(?:close[- ]?up|headshot|face only|hands? only|detail shot|eyes only)\b/i.test((row.framing||"")+" "+row.tag)) continue;
       const extra = [person.position,person.action];
+      if (duo) extra.push(phrases[duo][0]);
       const fixes=rejected.get(row.name)??[];
       const pose=person.action.match(/\b(standing|sitting|seated|kneeling|lying down|crouching)\b/i)?.[0];
       if (pose) for (const other of ["standing","sitting","seated","kneeling","lying down","crouching"]) {
@@ -358,8 +441,6 @@ export function __bbiPanelScene(rows, page, previous, source) {
       const add = [...new Set(extra.filter(t=>t && !head.toLowerCase().includes(t.toLowerCase())))];
       if (add.length) row.tag = [head,...add].join(", ")+(cut<0?"":row.tag.slice(cut));
     }
-    const from=offset(frame);
-    const to=frames.map(offset).find(i=>i>from && Number.isFinite(i)) ?? originalBase.length;
     if (pageFixes.length && (Number.isFinite(from) || frames.length===1))
       baseEdits.push([Number.isFinite(from)?from:0,to,pageFixes]);
   }
@@ -371,7 +452,7 @@ export function __bbiPanelScene(rows, page, previous, source) {
     if (frames.length===1 && page.nl) page.sceneNl=__bbiSceneText(page.nl,baseEdits[0][2]);
   }
   if (!changed) { __bbiSceneFacts(page.visualState,previous); return previous; }
-  const end = {people:Object.fromEntries(people),pairs:[...pairs.values()]};
+  const end = snapshot();
   __bbiSceneFacts(page.visualState,end);
   return end;
 }
