@@ -7,6 +7,7 @@ export const wardrobeContract = `【柏宝绘逐格穿搭协议 W1｜同步维�
 【逐格位置与动作｜和穿搭同步，所有漫画页必填】
 每个 images[i] 增加 scenePanels 数组，按 Base 阅读顺序每格一项。panel 与 characters 的位置句完全一致。首格读最新【末格站位与动作】及正文，逐人写全在场者（含画外）的位置、朝向、姿势和当前动作。每页首格重列全员，后格沿用未变项，只写变化。按真实场景的固定参照物描述，反打或裁切不改变实际站位。正文新动作、移位和结束优先，动作完成写结果姿势或 action:null，禁止把瞬间动作重复到后格。
 例 "scenePanels":[{"panel":"This is the top panel.","people":{"甲":{"position":"by the door","at":[0.2,0.5],"action":"standing, waving"},"乙":{"position":"at the table","at":[0.7,0.5],"action":"seated, reading"}},"pairs":[["甲","乙","to the left of"]]}]。键用角色全名，position、action 和关系用简短英文绘图词。位置明确时另填 at:[左右,纵深]，0到1从场景左到右、从前到后，使用固定场景坐标，不随镜头反转，勿用画布 center 代替。多人在场必须逐对记录相对位置，三人三对，N人共N×(N−1)/2对，每对只写一个方向，按 A 关系 B 读取，含前后左右、远近、朝向或接触。移动者写 moved:true 并更新涉及他的每一对，其他对沿用。末格记录中第四项为 true 表示仅有位置参照，须按正文补足关系，不可凭空确定左右。
+【连续性硬约束】同一场景，先承接最近的末格，再逐格只改正文明确改变的项目。人物全名固定，换景别、反打、换页不改变角色前后左右，不把屏幕位置当世界位置。已有位置或关系改变仅在发生移动的角色写 moved:true、moveQuote（本格正文中明确发生移动的连续原句）；动作或姿态变化、停止时写 actionQuote（本格动作原句），动作停止用 action:null。两者可共用 quote。无变化只写空对象，不靠改写坐标或颠倒 pairs 的主客体换位。真实离场和切场在本格写 frameQuote 引用原句。每格检查 Base、人物 tag、nl、互动、朝向与上格连续，禁止同一对角色在没有位移时交换前后。人物 tag 中的站位和姿势由插件补入，不要另写重复或相反的关系。
 暂时出画仍在场，禁止为了补全记录强行画人。真实离场用 leave:["全名"]，切换地点或跳时用 reset:true 再列全员。回忆、想象、装饰格用 nonReality:true，禁止覆盖现实。Base、人物 tag、互动与镜头内可见的动作及空间关系一致，近景只写看得见的部分。每页 visualState.complete 和 facts 仍按原规则填写。`;
 
 // Only use the order in Base. Do not use screen coordinates, character order or
@@ -150,13 +151,74 @@ export function __bbiVisibleClothes(row, chosen, known, resolve, wear, key) {
 
 // Keep this local to one response. A new batch receives the last confirmed
 // snapshot through the native facts prompt, never through shared global state.
-export function __bbiPanelScene(rows, page, previous) {
+export function __bbiReadScene(facts) {
+  if (typeof facts !== "string") return;
+  // Streaming summaries can contain several JSON snapshots separated by ；.
+  const marker = "【末格站位与动作】";
+  const at = facts.lastIndexOf(marker);
+  if (at < 0) return;
+  const s = facts.slice(at+marker.length).trimStart();
+  let depth=0, quoted=false;
+  for (let i=0;i<s.length;i++) {
+    if (quoted && s[i]==="\\") { i++; continue; }
+    if (s[i]==='"') quoted=!quoted;
+    if (quoted) continue;
+    if (s[i]==="{") depth++;
+    if (s[i]==="}" && --depth===0) {
+      try {
+        const value=JSON.parse(s.slice(0,i+1));
+        if (!value.people || typeof value.people!=="object" || !Array.isArray(value.pairs)) return;
+        const people=Object.entries(value.people);
+        if (people.length>32 || people.some(([,p])=>typeof p?.position!=="string" || typeof p.action!=="string")) return;
+        if (value.pairs.length>496 || value.pairs.some(p=>!Array.isArray(p)||p.length<3||p.slice(0,3).some(x=>typeof x!=="string"))) return;
+        return value;
+      } catch { return; }
+    }
+  }
+}
+
+export function __bbiSceneText(text, corrections) {
+  if (typeof text!=="string" || !corrections.length) return text;
+  const split=text.search(/\s*Text:/i);
+  const head=split<0?text:text.slice(0,split);
+  const tail=split<0?"":text.slice(split);
+  const escape=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  const unique=new Map(corrections.filter(([a,b])=>a && a!==b).map(([a,b])=>[a.toLowerCase(),b]));
+  if (!unique.size) return text;
+  const pattern=[...unique.keys()].sort((a,b)=>b.length-a.length).map(escape).join("|");
+  return head.replace(new RegExp("(?<![a-z0-9_])(?:"+pattern+")(?![a-z0-9_])","gi"),
+    match=>unique.get(match.toLowerCase())).replace(/,\s*,/g,",")+tail;
+}
+
+export function __bbiInverse(relation) {
+  const flip={"behind":"in front of","in front of":"behind","to the left of":"to the right of",
+    "to the right of":"to the left of","left of":"right of","right of":"left of",
+    "beside":"beside","next to":"next to","facing":"facing","opposite":"opposite"};
+  const parts=relation.toLowerCase().split(" and ");
+  if (parts.every(p=>Object.hasOwn(flip,p))) return parts.map(p=>flip[p]).join(" and ");
+}
+
+export function __bbiPanelScene(rows, page, previous, source) {
+  delete page.sceneBase; delete page.sceneNl;
+  const normalize=x=>typeof x==="string"?x.replace(/\s+/g," ").trim():"";
+  const story=normalize(source);
+  let lastEvidence=0;
+  const strict=typeof source==="string";
   const clean = x => typeof x === "string" && x.length <= 150 && !/[<>\r\n{}\[\]]|::|Text:/i.test(x) ? x.trim() : "";
-  const label = x => clean(x).toLowerCase().replace(/[。.!?]+$/, "");
+  const label = x => clean(x).toLowerCase().replace(/[。.!?]+$/, "").replace(/^this is the /,"").replace(/\s+/g," ");
   const real = x => x && !/^(?:memory_scene|imagined_scene|imagination_scene|reaction_head|sfx|narration|offscreen|thought_scene|bubble_scene|chibi)_/i.test(x);
-  const base = String(page.tag ?? page.prompt ?? "").toLowerCase();
+  const originalBase=String(page.tag ?? page.prompt ?? "");
+  const base = originalBase.toLowerCase();
+  const baseEdits=[];
   const list = x => Array.isArray(x) ? x : [];
   const frames = list(page.scenePanels).slice(0,64).filter(f => f && typeof f === "object");
+  const rowKey=row=>label(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]);
+  // Missing entries must not break inheritance for the other frames.
+  if (previous || frames.length) for (const row of rows) {
+    const key=rowKey(row);
+    if (real(row.name) && key && !frames.some(f=>label(f.panel)===key)) frames.push({panel:key});
+  }
+  if (!frames.length && previous && /\b1 panel\b/i.test(base)) frames.push({});
   if (!frames.length) {
     __bbiSceneFacts(page.visualState,previous);
     return previous;
@@ -179,11 +241,28 @@ export function __bbiPanelScene(rows, page, previous) {
   for (const frame of frames) {
     if (frame.nonReality === true) continue;
     const key = label(frame.panel);
+    let nextEvidence=lastEvidence;
+    const supported = quote => {
+      if (!strict) return true;
+      const q=normalize(quote);
+      if (!q || q.length>450) return false;
+      const i=story.indexOf(q,lastEvidence);
+      if (i<0) return false;
+      nextEvidence=Math.max(nextEvidence,i);
+      return true;
+    };
+    const rejected=new Map();
+    const correct=(name,from,to)=>{
+      if (!from || from===to) return;
+      if (!rejected.has(name)) rejected.set(name,[]);
+      rejected.get(name).push([from,to]);
+    };
     const visible = rows.filter(row => real(row.name) &&
       (key ? label(row.panel || row.tag?.match(/^This is the [^.,\n]{1,80} panel\./i)?.[0]) === key :
         frames.length === 1 && /\b1 panel\b/i.test(base)));
-    if (frame.reset === true) { people.clear(); pairs.clear(); changed = true; }
-    for (const name of list(frame.leave)) {
+    const transition=(frame.reset===true || list(frame.leave).length) && supported(frame.frameQuote ?? frame.quote);
+    if (frame.reset === true && (transition || !people.size)) { people.clear(); pairs.clear(); changed = true; }
+    for (const name of transition ? list(frame.leave) : []) {
       if (people.delete(name)) { forget(name); changed = true; }
     }
     const entries = frame.people && typeof frame.people === "object" && !Array.isArray(frame.people) ? frame.people : {};
@@ -193,14 +272,20 @@ export function __bbiPanelScene(rows, page, previous) {
       const name = clean(raw);
       if ((!people.has(name) && people.size >= 32) || !real(name) || !fields || typeof fields !== "object") continue;
       const prior = people.get(name);
-      const position = clean(fields.position) || prior?.position || "";
-      const action = fields.action === null ? "" : clean(fields.action) || prior?.action || "";
+      const canMove=!prior || !strict || (fields.moved===true && supported(fields.moveQuote ?? fields.quote));
+      const proposed=clean(fields.position);
+      const position = canMove || !prior?.position ? proposed || prior?.position || "" : prior.position;
+      correct(name,proposed,position);
+      const requested=fields.action===null?"":clean(fields.action) || prior?.action || "";
+      const action=!prior || !prior.action || requested===prior.action || supported(fields.actionQuote ?? fields.quote)
+        ? requested : prior.action;
+      correct(name,requested,action);
       const point = Array.isArray(fields.at) && fields.at.length===2 &&
         fields.at.every(n=>Number.isFinite(n) && n>=0 && n<=1) ? [...fields.at] : undefined;
-      const moved = fields.moved === true || (point && prior?.at ?
-        point.some((v,i)=>v!==prior.at[i]) : position !== prior?.position);
+      const moved = canMove && (fields.moved === true || (point && prior?.at ?
+        point.some((v,i)=>v!==prior.at[i]) : position !== prior?.position));
       if (prior && moved) forget(name);
-      const at = point ?? (moved ? undefined : prior?.at);
+      const at = canMove ? point ?? (moved ? undefined : prior?.at) : prior.at ?? point;
       people.set(name,{position,action,...at ? {at} : {}});
       changed = true;
     }
@@ -208,6 +293,13 @@ export function __bbiPanelScene(rows, page, previous) {
       if (!Array.isArray(item)) continue;
       const [a,b,relation] = item.slice(0,3).map(clean);
       if (a === b || !people.has(a) || !people.has(b) || !relation) continue;
+      const existing=pairs.get(pairId(a,b));
+      if (existing && !existing[3]) {
+        // An explicit, sourced movement above invalidates only its own pairs.
+        const current=existing[0]===a?existing[2]:__bbiInverse(existing[2]);
+        if (current && current!==relation) correct(a,relation+" "+b,current+" "+b);
+        continue;
+      }
       pairs.set(pairId(a,b),[a,b,relation]);
       changed = true;
     }
@@ -228,21 +320,55 @@ export function __bbiPanelScene(rows, page, previous) {
       const x=people.get(a).position, y=people.get(b).position;
       pairs.set(id,[a,b,x && y ? (x===y ? "same location: "+x : x+" / "+y) : "unknown",true]);
     }
+    lastEvidence=nextEvidence;
     page.sceneTimeline.push({panel:clean(frame.panel),people:Object.fromEntries(people),pairs:[...pairs.values()]});
+    const pageFixes=[];
     for (const row of visible) {
       const person = people.get(row.name);
       if (!person || typeof row.tag !== "string") continue;
       // An off-camera participant stays in the record, not in the drawing.
       if (/\b(?:close[- ]?up|headshot|face only|hands? only|detail shot|eyes only)\b/i.test((row.framing||"")+" "+row.tag)) continue;
       const extra = [person.position,person.action];
-      for (const [a,b,relation,derived] of pairs.values()) {
-        if (!derived && a===row.name && visible.some(r=>r.name===b)) extra.push(relation+" "+b);
+      const fixes=rejected.get(row.name)??[];
+      const pose=person.action.match(/\b(standing|sitting|seated|kneeling|lying down|crouching)\b/i)?.[0];
+      if (pose) for (const other of ["standing","sitting","seated","kneeling","lying down","crouching"]) {
+        if (other!==pose.toLowerCase()) fixes.push([other,pose]);
       }
+      for (const [a,b,relation,derived] of pairs.values()) {
+        if (derived || (row.name!==a && row.name!==b)) continue;
+        const target=row.name===a?b:a;
+        const rel=row.name===a?relation:__bbiInverse(relation);
+        if (!rel || !visible.some(r=>r.name===target)) continue;
+        extra.push(rel+" "+target);
+        const opposite=__bbiInverse(rel);
+        if (opposite) {
+          fixes.push([opposite+" "+target,rel+" "+target]);
+          // Match both "A behind B" and "A is standing behind B" in Base.
+          if (pose) for (const verb of ["standing","sitting","seated","kneeling","lying down","crouching"])
+            for (const link of [" "," is "]) pageFixes.push([
+              row.name+link+verb+" "+opposite+" "+target,row.name+link+pose+" "+rel+" "+target]);
+        }
+      }
+      for (const [wrong,right] of fixes) for (const link of [" "," is "])
+        pageFixes.push([row.name+link+wrong,row.name+link+right]);
+      row.tag=__bbiSceneText(row.tag,fixes);
+      if (row.nl) row.nl=__bbiSceneText(row.nl,fixes);
       const cut = row.tag.search(/\s*Text:/i);
       const head = cut < 0 ? row.tag : row.tag.slice(0,cut);
       const add = [...new Set(extra.filter(t=>t && !head.toLowerCase().includes(t.toLowerCase())))];
       if (add.length) row.tag = [head,...add].join(", ")+(cut<0?"":row.tag.slice(cut));
     }
+    const from=offset(frame);
+    const to=frames.map(offset).find(i=>i>from && Number.isFinite(i)) ?? originalBase.length;
+    if (pageFixes.length && (Number.isFinite(from) || frames.length===1))
+      baseEdits.push([Number.isFinite(from)?from:0,to,pageFixes]);
+  }
+  if (baseEdits.length) {
+    let result=originalBase;
+    for (const [start,end,fixes] of baseEdits.reverse())
+      result=result.slice(0,start)+__bbiSceneText(result.slice(start,end),fixes)+result.slice(end);
+    if (result!==originalBase) page.sceneBase=result;
+    if (frames.length===1 && page.nl) page.sceneNl=__bbiSceneText(page.nl,baseEdits[0][2]);
   }
   if (!changed) { __bbiSceneFacts(page.visualState,previous); return previous; }
   const end = {people:Object.fromEntries(people),pairs:[...pairs.values()]};
@@ -256,6 +382,34 @@ export function __bbiSceneFacts(state, end) {
   state.facts = state.facts.split(marker)[0].trim()+"\n"+marker+JSON.stringify(end);
 }
 
+export function patchSceneContinuity(input, replaceOnce) {
+  let code=input;
+  const edit=(re,fn,label)=>{code=replaceOnce(code,re,fn,"Comic continuity / "+label);};
+  // Reuse exactly the same source window as the wardrobe resolver.
+  edit(/_wardrobe=H&&__bbiPanelWardrobe\(P,E,(H\.filter\(x=>[\s\S]{1,200}?\.join\("\\n"\)),/,(_,window)=>
+    '_sceneSource=H&&'+window.replace("!p.some","!(o.scenePreviousLine<M&&o.scenePreviousLine>=x.sourceLine)&&!p.some")+',_wardrobe=H&&__bbiPanelWardrobe(P,E,_sceneSource,',"page evidence");
+  edit(/_scene=H&&__bbiPanelScene\(P,E,p\.at\(-1\)\?\.sceneEnd\)/,()=>
+    '_scene=H&&__bbiPanelScene(P,E,p.at(-1)?.sceneEnd??o.sceneSeed,_sceneSource)',"seed");
+  edit(/sourceLine:M,tag:j,nl:N,negative:I,characters:P,size:L,\.\.\.o\?\{wardrobePage:true\}/,m=>
+    m.replace("tag:j,nl:N","tag:o?E.sceneBase??j:j,nl:o?E.sceneNl??N:N"),"resolved base");
+  edit(/fastLook:se,wardrobeMode:I\.wardrobeMode/,m=>m+',sceneSeed:__bbiReadScene(le?.facts)',"ordinary");
+  edit(/facts:v\?Ce\.facts\|\|h\.facts:""/,()=> 'facts:Ce.facts||h.facts||""',"standard continuity");
+  edit(/tail:N,messages:oe,prefix:Ie,reusedChars:d\.length-f\.length/,m=>
+    m+',sceneSeed:__bbiReadScene(y)',"stream context");
+  for (const [prefix,tail] of [["p","d"],["h","f"]]) {
+    edit(new RegExp("prefix:"+prefix+",reusedChars:"),m=>'sceneSeed:_sceneSeed,'+m,"read stream "+prefix);
+    edit(new RegExp("tail:"+tail+"\\?\\.text,prefix:"+prefix+",fastLook:"),m=>'sceneSeed:_sceneSeed,'+m,"pass stream "+prefix);
+  }
+  edit(/fastLook:([\w$]+)\(e\),wardrobeMode:e\.options\.wardrobeMode\}\),j,/,m=>
+    'sceneSeed:__bbiReadScene(E?.facts),'+m,"supplement");
+  edit(/let N=\[\];const I=\(ie,xe\)=>/,m=>'let _priorScene=j?.sceneSeed,_priorLine;'+m,"progressive cursor");
+  edit(/i\.target\.segments,1,1,i\.markerTargets,j\)/,()=>
+    'i.target.segments,1,1,i.markerTargets,j&&{...j,sceneSeed:_priorScene,scenePreviousLine:_priorLine})',"progressive seed");
+  edit(/N=ke,P\.set\(ge,Oe\)/,m=>
+    '_priorScene=re.images[0].sceneEnd,_priorLine=re.images[0].sourceLine,'+m,"advance after approval");
+  return code;
+}
+
 export function patchPanelScene(input, replaceOnce) {
   let code = replaceOnce(input, /,se=H&&([\w$]+)\(P,M,H,t,o\?\.prefix/, (_,resolve) =>
     ',_scene=H&&__bbiPanelScene(P,E,p.at(-1)?.sceneEnd),se=H&&'+resolve+'(P,M,H,t,o?.prefix', "Scene / advance after clothing");
@@ -263,7 +417,8 @@ export function patchPanelScene(input, replaceOnce) {
     match+'..._scene?{sceneEnd:_scene,sceneTimeline:E.sceneTimeline??[]}: {},', "Scene / carry panel snapshots");
   code = replaceOnce(code, /;return\{images:h,changes:([\w$]+)\(r\.changes,c,!!o\?\.fastLook\)/, (match) =>
     ';if(o)__bbiSceneFacts(v,h.at(-1)?.sceneEnd)'+match, "Scene / protect last panel in final facts");
-  return [__bbiPanelScene,__bbiSceneFacts].map(fn=>fn.toString()).join("\n")+"\n"+code;
+  code=patchSceneContinuity(code,replaceOnce);
+  return [__bbiReadScene,__bbiSceneText,__bbiInverse,__bbiPanelScene,__bbiSceneFacts].map(fn=>fn.toString()).join("\n")+"\n"+code;
 }
 
 // Keep the fork's layout, style, balloon and illustration builders untouched.

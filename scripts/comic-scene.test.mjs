@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
-import {__bbiPanelScene as apply, __bbiSceneFacts} from "./comic-wardrobe.mjs";
+import {__bbiPanelScene as apply, __bbiReadScene, __bbiSceneFacts} from "./comic-wardrobe.mjs";
 const first = {panel:"top panel",people:{
   A:{position:"door",action:"standing",at:[0.1,0.2]},
   B:{position:"desk",action:"reading",at:[0.5,0.2]},
@@ -57,10 +57,59 @@ test("installed response parser forwards scene data into next page and final sum
   const ctx={__bbiPanelScene:apply,__bbiSceneFacts, __bbiPanelWardrobe:()=>{},__bbiWithoutWardrobe:x=>x,
     j2:JSON.parse, W2:x=>x,ti:x=>x,F2:x=>x,wf:x=>x,la:x=>x,xf:x=>x,U2:()=>[],Tb:x=>x,q2:()=>[],K2:()=>[]};
   const parse=runInNewContext("("+parser+")",ctx);
-  const images=[make(first),make({panel:"top panel",people:{A:{action:"walking"}}})];
+  const images=[make(first),make({panel:"top panel",people:{A:{action:"walking",actionQuote:"开始走路"}}})];
   images.forEach((img,i)=>Object.assign(img,{position:"P"+i,characters:[row("A")]}));
-  const result=parse(JSON.stringify({images,visualState:make().visualState}),images.map((x,i)=>({id:x.position,sourceLine:i,text:"test"})),1,2,undefined,{});
+  const result=parse(JSON.stringify({images,visualState:make().visualState}),images.map((x,i)=>({id:x.position,sourceLine:i,text:i?"开始走路":"站在门口"})),1,2,undefined,{});
   assert.match(result.images[1].characters[0].tag,/door, walking/);
   assert.match(result.visualState.facts,/walking/);
   assert.equal(result.images[1].sceneEnd.pairs.length,3);
+  const segments=images.map((x,i)=>({id:x.position,sourceLine:i,text:i?"开始走路":"站在门口"}));
+  const single=parse(JSON.stringify({images:[images[1]]}),segments,1,1,undefined,
+    {sceneSeed:result.images[0].sceneEnd,scenePreviousLine:0});
+  assert.equal(JSON.stringify(single.images[0]),JSON.stringify(result.images[1]));
+});
+
+const initial = {panel:"top panel",people:{A:{position:"door",action:"standing",at:[.5,.9]},B:{position:"table",action:"seated",at:[.5,.2]}},pairs:[["A","B","behind"]]};
+const wrong = {panel:"bottom panel",people:{A:{position:"window",action:"sitting",at:[.5,.1]}},pairs:[["B","A","behind"]]};
+test("unsupported reversal is removed from both character prompts and the matching Base section only",()=>{
+  const p=make(initial,wrong);
+  p.tag="top panel. A behind B. bottom panel. A is sitting in front of B. B behind A.";
+  const rows=[{name:"A",panel:"This is the bottom panel.",tag:"sitting, window, in front of B\nText: sitting in front of B",nl:"A is sitting in front of B"},
+    {name:"B",panel:"bottom panel",tag:"behind A, seated"}];
+  const end=apply(rows,p,undefined,"两人继续聊天。");
+  assert.deepEqual(end.pairs,[["A","B","behind"]]);
+  assert.equal(rows[0].tag,"standing, door, behind B\nText: sitting in front of B");
+  assert.equal(rows[0].nl,"A is standing behind B");
+  assert.equal(rows[1].tag,"in front of A, seated, table");
+  assert.equal(p.sceneBase,"top panel. A behind B. bottom panel. A is standing behind B. B in front of A.");
+  assert.deepEqual(end.people.A.at,[.5,.9]);
+});
+test("only an anchored move or reset can overturn an established relation",()=>{
+  const prior=apply([],make(initial),undefined,"开场");
+  const source="甲走到乙前方，在窗边坐下。";
+  const delta=structuredClone(wrong);
+  delta.people.A.moved=true;
+  delta.people.A.moveQuote="错误引用";
+  delta.reset=true;
+  assert.deepEqual(apply([],make(delta),prior,source),prior);
+  delta.reset=false;
+  delta.people.A.moveQuote="甲走到乙前方";
+  delta.people.A.actionQuote="在窗边坐下";
+  const end=apply([],make(delta),prior,source);
+  assert.equal(end.people.A.position,"window");
+  assert.equal(end.people.A.action,"sitting");
+  assert.deepEqual(end.pairs,[["B","A","behind"]]);
+  assert.deepEqual(apply([],make({reset:true,frameQuote:"换了场景"}),prior,"换了场景").people,{});
+});
+test("confirmed snapshots survive batch boundaries, omitted scene rows and reverse order",()=>{
+  const page=make(initial);
+  const seed=apply([],page,undefined,"开场");
+  const parsed=__bbiReadScene(page.visualState.facts+"；下一段");
+  assert.deepEqual(parsed,seed);
+  const rows=[row("A","bottom panel"),row("B","bottom panel")];
+  const end=apply(rows,make(),parsed,"继续聊天");
+  assert.match(rows[0].tag,/standing, behind B/);
+  assert.match(rows[1].tag,/seated, in front of A/);
+  assert.deepEqual(end,seed);
+  assert.equal(__bbiReadScene("【末格站位与动作】{bad"),undefined);
 });
