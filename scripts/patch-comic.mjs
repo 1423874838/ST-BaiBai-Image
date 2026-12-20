@@ -4,6 +4,7 @@
  * 特点：所有压缩后的函数名、参数名、局部变量名均通过正则动态捕获，不写死任何混淆标识符。
  */
 
+import { patchChatu8 } from "./chatu8.mjs";
 import { patchComicWardrobe } from "./comic-wardrobe.mjs";
 import fs from "node:fs";
 import { createHash } from "node:crypto";
@@ -1620,12 +1621,12 @@ function main() {
   const mf = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
   if (typeof mf.version !== "string" || !mf.version.trim()) throw new Error("Missing upstream manifest version");
   const upstreamVersion = mf.version.trim();
-  mf.version = upstreamVersion + "-fix.6";
+  mf.version = upstreamVersion + "-fix.7";
   if (FORK_REPO) mf.homePage = `https://github.com/${FORK_REPO}`;
   const patchNote = "自动补丁：新增漫画对白气泡、全彩/黑白模式、自定义/内置分镜编辑、正文<details>状态与空间分段捕捉复述、置顶系统提示词多方案，以及 NovelAI 多 API 轮询与多账号余额/免费额度总览。";
   const notes = Array.isArray(mf.release_notes) ? mf.release_notes : [];
   if (!notes.includes(patchNote)) {
-    mf.release_notes = ["分开记录镜头、站位和身体朝向，检查跨格转向及互动姿势冲突。", "修复逐格站位反转、姿势冲突和流式逐页承接丢失，按正文核对位置及动作变化。", "漫画逐格维护角色位置和动作，记录所有在场角色两两之间的相对位置，跨页承接末格状态。", "修复 wardrobeAfter.quote 引用不符导致整批漫画停止出图的问题。无法核实的穿搭变化会单独跳过。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
+    mf.release_notes = ["新增智绘姬 LLM 上下文预设导入、条目编辑及独占开关，支持 image###…### 出图。", "分开记录镜头、站位和身体朝向，检查跨格转向及互动姿势冲突。", "修复逐格站位反转、姿势冲突和流式逐页承接丢失，按正文核对位置及动作变化。", "漫画逐格维护角色位置和动作，记录所有在场角色两两之间的相对位置，跨页承接末格状态。", "修复 wardrobeAfter.quote 引用不符导致整批漫画停止出图的问题。无法核实的穿搭变化会单独跳过。", "修复漫画生图时对白开关与画质函数重名导致的 _d is not a function 报错。", "漫画穿搭按角色从当前造型逐格递推，翻页沿用上一页末格。按楼维护以已确认的漫画记录为准。", patchNote, ...notes];
   }
 
 
@@ -1862,6 +1863,7 @@ function main() {
   code = code.replaceAll(`[柏宝绘] 已加载 v${upstreamVersion},`, `[柏宝绘] 已加载 v${mf.version},`);
 
   code = patchComicWardrobe(code, replaceOnce);
+  code = patchChatu8(code, replaceOnce);
 
   // 15. Syntax verification (ES Module compatible check via vm.Script)
   // Functions injected via toString() retain the patch script's checkout line endings.
