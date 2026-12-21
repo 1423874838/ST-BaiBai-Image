@@ -1,9 +1,6 @@
 name: Sync Upstream & Auto-Patch Comic Mode
 
 on:
-  schedule:
-    # 每 6 小时自动检测一次原仓库更新（UTC 时间）
-    - cron: "0 */6 * * *"
   workflow_dispatch:
     inputs:
       force:
